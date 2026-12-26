@@ -1,0 +1,52 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Browser Runtime preview bridge</title>
+<body>
+<script>
+(() => {
+  const params = new URLSearchParams(location.search);
+  const session = params.get('session') || '';
+  const parentOrigin = params.get('parent') || '';
+  let parentUrl;
+  try { parentUrl = new URL(parentOrigin); } catch { parentUrl = null; }
+  const allowedHost = parentUrl && ['localhost', '127.0.0.1'].includes(parentUrl.hostname) &&
+    ['http:', 'https:'].includes(parentUrl.protocol) && parentUrl.port !== '' &&
+    Number(parentUrl.port) >= 1 && Number(parentUrl.port) <= 65535 && parentUrl.origin === parentOrigin;
+  if (!/^[a-f0-9-]{16,64}$/i.test(session) || !allowedHost) {
+    document.body.textContent = 'Invalid Browser Runtime preview bridge configuration.';
+    return;
+  }
+  const announce = (type, extra = {}, transfer = []) => parent.postMessage({ type, session, ...extra }, parentOrigin, transfer);
+  const timeout = ms => new Promise((_, reject) => setTimeout(() => reject(new Error('Service Worker control timed out')), ms));
+  (async () => {
+    try {
+      if (!('serviceWorker' in navigator)) throw new Error('Service Workers are unavailable in this browser context');
+      await navigator.serviceWorker.register('/browser-runtime-preview-sw.js', { scope: '/' });
+      await navigator.serviceWorker.ready;
+      if (!navigator.serviceWorker.controller) {
+        await Promise.race([
+          new Promise(resolve => navigator.serviceWorker.addEventListener('controllerchange', resolve, { once: true })),
+          timeout(8000),
+        ]);
+      }
+      if (!navigator.serviceWorker.controller) throw new Error('Preview Service Worker did not take control');
+      navigator.serviceWorker.addEventListener('message', event => {
+        const data = event.data;
+        const port = event.ports?.[0];
+        if (!port || data?.type !== 'browser-runtime-proxy' || data.session !== session) return;
+        announce('browser-runtime-preview-request', {
+          requestId: data.requestId,
+          port: data.port,
+          path: data.path,
+          method: data.method,
+        }, [port]);
+      });
+      announce('browser-runtime-preview-ready');
+    } catch (error) {
+      announce('browser-runtime-preview-error', { message: error instanceof Error ? error.message : String(error) });
+    }
+  })();
+})();
+</script>
+</body>
