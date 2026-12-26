@@ -136,19 +136,40 @@ test('node adapters and lockfile', async () => {
 });
 test('templates, watch reload, inspect', async () => {
   const r = await make();
-  for (const name of ['vanilla', 'typescript']) {
-    r.bootstrap(name);
-    const p = r.exec('npm', ['start']);
-    await r.waitForPort(3000);
-    assert.equal((await r.request(3000)).body, name + ' ok');
-    assert.ok(r.inspect().ports.includes(3000));
-    if (name === 'vanilla') {
-      const again = new Promise(ok => r.onPort(ok));
-      r.fs.writeFile('/workspace/server.js', r.fs.readText('/workspace/server.js').replace('ok', 'v2'));
-      await again;
-      assert.equal((await r.request(3000)).body, 'vanilla v2');
+  try {
+    for (const name of ['vanilla', 'typescript']) {
+      r.bootstrap(name);
+      const p = r.exec('npm', ['start']);
+      try {
+        await r.waitForPort(3000, 10_000);
+        assert.equal((await r.request(3000)).body, name + ' ok');
+        assert.ok(r.inspect().ports.includes(3000));
+
+        const entry = name === 'vanilla' ? 'server.js' : 'server.ts';
+        const again = new Promise((resolve, reject) => {
+          let off = () => {};
+          const timer = setTimeout(() => {
+            off();
+            reject(new Error(`${name} watch reload did not re-register port 3000 within 10 seconds`));
+          }, 10_000);
+          off = r.onPort(port => {
+            if (port !== 3000) return;
+            clearTimeout(timer);
+            off();
+            resolve(port);
+          });
+        });
+        r.fs.writeFile(`/workspace/${entry}`, r.fs.readText(`/workspace/${entry}`).replace('ok', 'v2'));
+        await again;
+        assert.equal((await r.request(3000)).body, `${name} v2`);
+      } finally {
+        p.kill();
+        await p.wait();
+        await new Promise(resolve => setTimeout(resolve, 50));
+      }
     }
-    p.kill(); await p.wait(); await new Promise(ok => setTimeout(ok, 50));
+  } finally {
+    await r.dispose();
   }
 });
 import { createHash } from 'node:crypto';

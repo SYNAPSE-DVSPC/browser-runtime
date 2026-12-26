@@ -6,10 +6,10 @@ http.createServer((req, res) => {
   res.end('<!doctype html><div id="root"></div><script src="bundle.js"></script>');
 }).listen(3000);
 `;
-const pkg = (file: string, dependencies = {}) => JSON.stringify({ scripts: { start: 'node ' + file }, dependencies }, null, 2);
+const pkg = (file: string, dependencies = {}, watch = false) => JSON.stringify({ scripts: { start: 'node ' + (watch ? '--watch ' : '') + file }, dependencies }, null, 2);
 export const templates: Record<string, Record<string, string>> = {
-  vanilla: { 'package.json': pkg('server.js'), 'server.js': "require('http').createServer((req, res) => res.end('vanilla ok')).listen(3000);\n" },
-  typescript: { 'package.json': pkg('server.ts'), 'server.ts': "import { createServer } from 'http';\nconst body: string = 'typescript ok';\ncreateServer((_req: unknown, res: any) => res.end(body)).listen(3000);\n" },
+  vanilla: { 'package.json': pkg('server.js', {}, true), 'server.js': "require('http').createServer((req, res) => res.end('vanilla ok')).listen(3000);\n" },
+  typescript: { 'package.json': pkg('server.ts', {}, true), 'server.ts': "import { createServer } from 'http';\nconst body: string = 'typescript ok';\ncreateServer((_req: unknown, res: any) => res.end(body)).listen(3000);\n" },
   react: {
     'package.json': pkg('server.js', { react: '^19.0.0', 'react-dom': '^19.0.0' }), 'server.js': server('client.tsx'),
     'client.tsx': "import { useState } from 'react';\nimport { createRoot } from 'react-dom/client';\n\nfunction App() {\n  const [n, setN] = useState<number>(0);\n  return <button onClick={() => setN(n + 1)}>Clicked {n} times</button>;\n}\ncreateRoot(document.getElementById('root')!).render(<App />);\n",
