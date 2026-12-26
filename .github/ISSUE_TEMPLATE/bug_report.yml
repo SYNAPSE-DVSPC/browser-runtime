@@ -1,0 +1,62 @@
+name: Bug report
+description: Report a reproducible Browser Runtime defect.
+title: "[Bug]: "
+labels: [bug, triage]
+body:
+  - type: markdown
+    attributes:
+      value: "Please remove credentials and private project data. A framework detection result is not an execution result; include the actual failing step."
+  - type: input
+    id: version
+    attributes:
+      label: Browser Runtime version
+      placeholder: 0.5.6
+    validations:
+      required: true
+  - type: dropdown
+    id: runtime
+    attributes:
+      label: Runtime surface
+      options:
+        - BrowserRuntime
+        - VivariRuntime
+        - LanguageRuntime
+        - PythonServer
+        - IDE
+        - Playground
+        - Remote Browser
+        - Runtime Intelligence
+        - Packaging / installation
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Environment
+      description: OS, Node version, browser and relevant runtime/provider versions.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Reproduction steps
+      description: Minimal project shape, commands and exact steps.
+    validations:
+      required: true
+  - type: textarea
+    id: observed
+    attributes:
+      label: Actual result
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected result
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Logs and test evidence
+      description: Include exact errors and whether the failure occurred at install, startup, preview, interaction or verification.

@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#101815"><title>Browser Runtime — Browser</title>
+<style>
+:root{color-scheme:dark;--bg:#0b120f;--panel:#121e18;--panel-2:#17251d;--line:#2a4033;--line-soft:#203329;--text:#e9f2eb;--muted:#91a69a;--mint:#9ce3c4;--mint-strong:#69c49a;--danger:#ff9e91;--amber:#e7bd79}
+*{box-sizing:border-box}
+html,body{width:100%;height:100%;margin:0;overflow:hidden}
+body{display:flex;flex-direction:column;background:var(--bg);color:var(--text);font:13px/1.5 Inter,system-ui,sans-serif}
+button,input{font:inherit}
+button{cursor:pointer}
+.bar{height:64px;min-height:64px;display:flex;align-items:center;gap:12px;padding:0 20px;border-bottom:1px solid var(--line);background:#111b16;box-shadow:0 8px 24px #0002;z-index:2}
+.brand{display:flex;align-items:center;gap:10px;margin-right:8px;color:var(--text);text-decoration:none;font-weight:800;white-space:nowrap}
+.mark{display:grid;place-items:center;width:33px;height:33px;border-radius:10px;background:var(--mint);color:#102119;font-weight:900;box-shadow:0 6px 18px #69c49a24}
+.brand small{display:block;color:var(--muted);font-size:9px;letter-spacing:.15em;text-transform:uppercase}
+#status{display:inline-flex;align-items:center;gap:8px;max-width:280px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-left:8px;color:var(--muted);font-size:11px}
+#status:before{content:"";width:7px;height:7px;flex:none;border-radius:50%;background:var(--amber);box-shadow:0 0 0 4px #e7bd7915}
+#status[data-state="connected"]{color:var(--mint)}#status[data-state="connected"]:before{background:var(--mint-strong);box-shadow:0 0 0 4px #69c49a18}
+#status[data-state="failed"]{color:#ffb3a9}#status[data-state="failed"]:before{background:var(--danger);box-shadow:0 0 0 4px #ff9e9118}
+.nav{display:flex;align-items:center;gap:7px;margin-left:auto}
+.nav a{display:inline-flex;align-items:center;min-height:34px;padding:0 12px;border:1px solid var(--line);border-radius:8px;color:#bfd0c4;text-decoration:none;font-size:11px;transition:background .15s,border-color .15s,color .15s}
+.nav a:hover,.nav a.active{border-color:#5f9679;background:#1a3024;color:var(--mint)}
+.canvas{flex:1;min-height:0;padding:12px}
+#b{height:100%;min-height:0;display:flex;flex-direction:column;overflow:hidden;border:1px solid var(--line);border-radius:13px;background:#101914;box-shadow:0 16px 50px #0003}
+.rb-tabs{min-height:39px;display:flex;align-items:center;gap:5px;overflow-x:auto;padding:5px 8px;border-bottom:1px solid var(--line-soft);background:#15221a;scrollbar-width:thin}
+.rb-tabs button{max-width:220px;min-width:32px;height:28px;padding:0 10px;overflow:hidden;border:1px solid transparent;border-radius:7px;background:transparent;color:#9eb2a4;text-overflow:ellipsis;white-space:nowrap;font-size:10px}
+.rb-tabs button:hover{background:#22352a;color:#e3eee6}
+.rb-tabs button.on{border-color:#385b46;background:#243c2e;color:var(--mint)}
+.rb-tabs button:last-child{flex:none;border-color:#385b46;color:var(--mint);font-size:15px}
+.mb-bar{min-height:48px;display:flex;align-items:center;gap:7px;padding:7px 9px;border-bottom:1px solid #d3ddd4;background:#e9efe9}
+.mb-bar button{height:31px;min-width:32px;padding:0 10px;border:1px solid #cbd8cd;border-radius:7px;background:#f8fbf8;color:#41594a;font-size:12px;font-weight:650;box-shadow:0 1px 1px #14251a0d}
+.mb-bar button:hover{border-color:#9cbba5;background:white;color:#1c4a34}
+.mb-bar input{height:32px;min-width:0;flex:1;padding:0 12px;border:1px solid #cbd8cd;border-radius:8px;outline:none;background:#fff;color:#233a2d;font:11px ui-monospace,SFMono-Regular,Consolas,monospace;box-shadow:inset 0 1px 2px #14251a0d}
+.mb-bar input:focus{border-color:#6d9e7d;box-shadow:0 0 0 3px #6d9e7d22}
+.mb-bar .rb-dev{border-color:#abc8b4;background:#dcebe0;color:#28533a}
+.rb-view{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;overflow:hidden;background:#e7ece8}
+.rb-view canvas{width:100%;height:100%;object-fit:contain;background:#fff;cursor:default}
+.rb-panel{height:38%;min-height:150px;max-height:55%;border-top:1px solid var(--line);background:#0b120e;color:#dce9df}
+.dt-bar{display:flex;align-items:center;gap:6px;padding:7px 9px;border-bottom:1px solid var(--line-soft);background:#15221a}
+.dt-bar button{height:27px;padding:0 10px;border:1px solid var(--line);border-radius:6px;background:#1c2c22;color:#b8c9bd;font-size:10px}
+.dt-bar button:hover{border-color:#5b876a;color:var(--mint)}
+.dt-list{color:#b7c9bc}
+.dt-eval{height:34px;margin:7px 9px;padding:0 10px;border:1px solid var(--line);border-radius:7px;background:#111b15;color:var(--text);outline:none;font:11px ui-monospace,monospace}
+.browser-loading{flex:1;display:flex;flex-direction:column;min-height:0;background:radial-gradient(ellipse at 50% 42%,#1b3025 0,#101914 54%,#0c130f 100%)}
+.loading-top{height:42px;min-height:42px;display:flex;align-items:center;justify-content:space-between;padding:0 15px;border-bottom:1px solid #263b2e;color:#7f9687;font-size:9px;letter-spacing:.1em;text-transform:uppercase}
+.loading-top span:first-child{display:inline-flex;align-items:center;gap:8px}.loading-top i{width:7px;height:7px;border-radius:50%;background:var(--amber);box-shadow:0 0 0 4px #e7bd7915}
+.browser-empty{width:min(620px,calc(100% - 40px));margin:auto;padding:42px 20px;text-align:center}
+.browser-symbol{display:grid;place-items:center;width:58px;height:58px;margin:0 auto 20px;border:1px solid #42624d;border-radius:18px;background:#1b3023;color:var(--mint);font-size:25px;box-shadow:0 12px 40px #0003}
+.browser-eyebrow{margin:0 0 10px;color:#8eaa98;font-size:9px;font-weight:800;letter-spacing:.2em;text-transform:uppercase}
+.browser-empty h1{margin:0;color:#edf5ef;font-size:clamp(22px,3vw,32px);letter-spacing:-.045em;line-height:1.15}
+.browser-empty>p:last-of-type{max-width:450px;margin:14px auto 0;color:#9db1a3;font-size:12px;line-height:1.7}
+.loading-meta{display:flex;justify-content:center;flex-wrap:wrap;gap:7px;margin-top:24px}.loading-meta span{padding:6px 10px;border:1px solid #2e4937;border-radius:999px;background:#14231a;color:#9eb8a5;font-size:9px}
+.error{width:min(680px,calc(100% - 36px));margin:auto;padding:28px;border:1px solid #4b5e4e;border-radius:14px;background:linear-gradient(145deg,#17251c,#111a15);box-shadow:0 18px 54px #0004}
+.error .error-icon{display:grid;place-items:center;width:38px;height:38px;margin-bottom:16px;border:1px solid #6d5146;border-radius:11px;background:#35251f;color:#ffb49f;font-weight:900}
+.error h1{margin:0 0 8px;font-size:20px;letter-spacing:-.03em}
+.error p{color:var(--muted);font-size:12px}
+.error code{color:var(--mint);font:11px ui-monospace,monospace}
+.error a{color:var(--mint);text-decoration:none}.error a:hover{text-decoration:underline}
+@media(max-width:700px){.bar{height:auto;min-height:60px;padding:8px 10px;gap:8px;flex-wrap:wrap}.brand{margin-right:0}.brand small{font-size:8px}.nav{order:3;width:100%;margin:0;gap:5px}.nav a{flex:1;justify-content:center;min-height:30px;padding:0 7px}.canvas{padding:6px}.rb-tabs{min-height:36px}.mb-bar{gap:5px;padding:6px}.mb-bar button{min-width:29px;padding:0 7px}.error{padding:20px}}
+@media(max-width:390px){#status{max-width:145px;margin-left:auto}.brand{font-size:11px}.mark{width:30px;height:30px}.mb-bar .rb-dev{font-size:10px;padding:0 7px}}
+</style></head>
+<body>
+<header class="bar"><a class="brand" href="/"><span class="mark">BR</span><span>Browser Runtime<small>remote browser</small></span></a><span id="status" role="status" aria-live="polite" data-state="connecting">Connecting…</span><nav class="nav" aria-label="Product surfaces"><a id="playground-link" href="http://localhost:4173/playground/">Playground</a><a id="ide-link" href="/ide/">IDE</a><a class="active" href="/ide/browser.html">Browser</a></nav></header>
+<main class="canvas"><div id="b" aria-label="Remote browser session">
+  <div class="browser-loading" aria-live="polite">
+    <div class="loading-top"><span><i></i>Remote browser session</span><span>Chromium · isolated</span></div>
+    <div class="browser-empty"><div class="browser-symbol" aria-hidden="true">↗</div><p class="browser-eyebrow">Remote execution surface</p><h1>A real browser, ready for your workflow.</h1><p>Connecting to the remote Chromium session. Once connected, navigate pages, inspect the DOM, run browser tools and review console output from this workspace.</p><div class="loading-meta"><span>Live page controls</span><span>DevTools access</span><span>Agent-ready tools</span></div></div>
+  </div>
+</div></main>
+<script type="module">
+import { remoteBrowser } from '/dist/browser.js';
+const status = document.getElementById('status');
+async function fetchJson(path) {
+  const response = await fetch(path, { cache: 'no-store', headers: { Accept: 'application/json' } });
+  const contentType = response.headers.get('content-type') || '';
+  if (!contentType.toLowerCase().includes('application/json')) {
+    throw new Error(`Expected JSON from ${new URL(path, location.href).href}, but received ${contentType || 'an unknown content type'} (HTTP ${response.status}). Open Browser from the IDE at its configured port and stop any older server still using that port.`);
+  }
+  let value;
+  try { value = await response.json(); }
+  catch { throw new Error(`The IDE returned invalid JSON from ${path} (HTTP ${response.status}). Restart the current Browser Runtime stack.`); }
+  if (!response.ok) throw new Error(value?.error || `${path} returned HTTP ${response.status}`);
+  return value;
+}
+(async () => {
+  try {
+    const [config, surfaces] = await Promise.all([fetchJson('/api/browser/config'), fetchJson('/app-config')]);
+    if (!config?.url || !config?.token) throw new Error('Remote Browser configuration is incomplete. Restart npm start and reopen the Browser surface.');
+    if (surfaces.playgroundUrl) document.getElementById('playground-link').href = surfaces.playgroundUrl;
+    if (surfaces.ideUrl) document.getElementById('ide-link').href = surfaces.ideUrl;
+    remoteBrowser(document.getElementById('b'), { url: config.url, token: config.token, onStatus: value => { status.textContent = value; status.dataset.state = value.startsWith('Connected') ? 'connected' : /failed|disconnected/i.test(value) ? 'failed' : 'connecting'; } });
+  } catch (error) {
+    status.textContent = 'Not connected';
+    status.dataset.state = 'failed';
+    const panel = document.createElement('section'); panel.className = 'error';
+    const icon = document.createElement('div'); icon.className = 'error-icon'; icon.textContent = '!';
+    const heading = document.createElement('h1'); heading.textContent = 'Browser service is unavailable';
+    const detail = document.createElement('p'); detail.textContent = error instanceof Error ? error.message : String(error);
+    const hint = document.createElement('p'); hint.innerHTML = 'Start all Browser Runtime surfaces with <code>npm start</code>, then reopen this page. The Playground and IDE remain available even while the remote Chromium service is offline. <a href="/ide/">Return to the IDE</a>.';
+    panel.append(icon, heading, detail, hint); document.getElementById('b').replaceChildren(panel);
+  }
+})();
+</script></body></html>

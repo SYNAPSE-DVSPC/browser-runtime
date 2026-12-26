@@ -1,0 +1,30 @@
+name: Feature request
+description: Propose a focused runtime, adapter or operator capability.
+title: "[Feature]: "
+labels: [enhancement, triage]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem to solve
+    validations:
+      required: true
+  - type: textarea
+    id: proposed
+    attributes:
+      label: Proposed capability
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Runtime and compatibility evidence
+      description: Which projects, runtime modes and observable behaviors should prove this works?
+    validations:
+      required: true
+  - type: textarea
+    id: boundaries
+    attributes:
+      label: Constraints and security considerations
+    validations:
+      required: true

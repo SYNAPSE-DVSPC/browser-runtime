@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="robots" content="noindex" />
+    <title>Vivari preview bridge</title>
+  </head>
+  <body>
+    <script>
+      (() => {
+        const params = new URLSearchParams(location.search);
+        const rawIde = params.get('ide') || '';
+        let ideOrigin;
+        try { ideOrigin = new URL(rawIde).origin; } catch { return; }
+        if (!ideOrigin || parent === window || !('serviceWorker' in navigator)) return;
+
+        let swUrl = params.get('sw') || '/sw.js';
+        if (!/^\/[^/]/.test(swUrl)) swUrl = '/sw.js';
+        let announced = false;
+        let pendingPort = null;
+        let activeRegistration = null;
+
+        const toIde = (message) => {
+          try { parent.postMessage(message, ideOrigin); } catch { /* parent may be closing */ }
+        };
+        const controller = () => navigator.serviceWorker.controller;
+        const connectPendingPort = () => {
+          const sw = controller();
+          if (!sw || !pendingPort) return;
+          const port = pendingPort;
+          pendingPort = null;
+          try { sw.postMessage({ type: 'vv-connect' }, [port]); }
+          catch (error) { pendingPort = port; toIde({ type: 'vv-bridge-error', message: `Could not connect preview service worker: ${String(error)}` }); }
+        };
+
+        // The IDE transfers the kernel MessagePort only after vv-bridge-ready.
+        // Keep it briefly if the worker is being restarted and controllerchange
+        // has not fired yet; never silently discard the port.
+        addEventListener('message', (event) => {
+          if (event.origin !== ideOrigin || event.data?.type !== 'vv-connect') return;
+          const port = event.ports?.[0];
+          if (!port) return;
+          if (controller()) {
+            try { controller().postMessage({ type: 'vv-connect' }, [port]); }
+            catch (error) { pendingPort = port; toIde({ type: 'vv-bridge-error', message: `Could not connect preview service worker: ${String(error)}` }); }
+          } else {
+            pendingPort = port;
+            try { activeRegistration?.active?.postMessage({ type: 'vv-claim' }); } catch { /* controllerchange will retry */ }
+          }
+        });
+
+        navigator.serviceWorker.addEventListener('message', (event) => {
+          if (event.data?.type === 'vv-need-connect') toIde({ type: 'vv-need-connect' });
+        });
+        navigator.serviceWorker.addEventListener('controllerchange', () => {
+          connectPendingPort();
+          if (announced) toIde({ type: 'vv-need-connect' });
+        });
+
+        const waitForController = (registration, timeoutMs = 12000) => new Promise((resolve, reject) => {
+          if (controller()) return resolve();
+          let settled = false;
+          const finish = (error) => {
+            if (settled) return;
+            settled = true;
+            clearInterval(retry);
+            clearTimeout(timeout);
+            navigator.serviceWorker.removeEventListener('controllerchange', check);
+            error ? reject(error) : resolve();
+          };
+          const check = () => {
+            if (controller()) return finish();
+            const active = registration.active || registration.waiting || registration.installing;
+            try { active?.postMessage({ type: 'vv-claim' }); } catch { /* retry below */ }
+          };
+          navigator.serviceWorker.addEventListener('controllerchange', check);
+          const retry = setInterval(check, 150);
+          const timeout = setTimeout(() => finish(new Error('Preview service worker did not take control of its bridge document within 12 seconds. Check /sw.js, Service-Worker-Allowed: /, and browser service-worker availability.')), timeoutMs);
+          check();
+        });
+
+        navigator.serviceWorker.register(swUrl, { scope: '/' })
+          .then(() => navigator.serviceWorker.ready)
+          .then((registration) => { activeRegistration = registration; return waitForController(registration); })
+          .then(() => {
+            if (!controller()) throw new Error('Preview service worker readiness was reported without an active controller.');
+            announced = true;
+            toIde({ type: 'vv-bridge-ready' });
+            connectPendingPort();
+          })
+          .catch((error) => {
+            toIde({ type: 'vv-bridge-error', message: String(error?.message || error) });
+          });
+      })();
+    </script>
+  </body>
+</html>

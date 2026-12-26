@@ -1,0 +1,5 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Security vulnerability reporting
+    url: https://github.com/SYNAPSE-DVSPC/browser-runtime/security/advisories/new
+    about: Please report security vulnerabilities privately, not in public issues.

@@ -1,0 +1,62 @@
+# Dev tools for the remote browser (component + Node agent client) and the IDE (window.agent + panel).
+import http.server, json, os, subprocess, sys, threading
+sys.path.insert(0, 'ide'); from serve import server
+from playwright.sync_api import sync_playwright
+PAGE = b"""<title>t</title><button onclick="this.textContent='clicked'">Go</button><input id=q aria-label=query><script>console.log('hello log'); fetch('/missing'); throw new Error('boom')</script>"""
+class H(http.server.BaseHTTPRequestHandler):
+    def log_message(self, *a): pass
+    def do_GET(self):
+        self.send_response(200 if self.path == '/' else 404); self.send_header('Content-Type', 'text/html'); self.end_headers()
+        if self.path == '/': self.wfile.write(PAGE)
+site = http.server.ThreadingHTTPServer(('127.0.0.1', 0), H); threading.Thread(target=site.serve_forever, daemon=True).start()
+url = f'http://127.0.0.1:{site.server_port}/'
+s = server(0); threading.Thread(target=s.serve_forever, daemon=True).start()
+base = f'http://127.0.0.1:{s.server_port}'
+bs = subprocess.Popen(['node', 'server/browser-server.mjs'], stdout=subprocess.PIPE, text=True, env={**os.environ, 'BROWSER_TOKEN': 't', 'BROWSER_ORIGINS': base, 'BROWSER_ALLOW_PRIVATE': '1'})
+bs.stdout.readline()
+AGENT = """import('./server/agent-client.mjs').then(async ({ connectAgent }) => {
+  const a = await connectAgent('ws://localhost:8090', 't');
+  await a.command('navigate', { url: process.argv[1] }); await a.command('click', { selector: 'text=Go' }); await a.command('fill', { selector: '#q', value: 'hi' });
+  await new Promise(r => setTimeout(r, 800));
+  const result = { tree: (await a.command('snapshot')).tree, value: await a.command('evaluate', { expression: 'document.querySelector("#q").value' }), errors: (await a.command('logs', { level: 'error' })).map(e => e.text), shot: (await a.command('screenshot')).jpeg.length > 1000 };
+  const disconnected = a.command('evaluate', { expression: 'new Promise(()=>{})' }).then(()=>false,()=>true);
+  setTimeout(()=>a.close(),100); result.disconnectRejectsPending = await disconnected;
+  console.log(JSON.stringify(result));
+});"""
+failed = False
+def check(name, ok, detail=''):
+    global failed
+    if not ok: failed = True
+    print(name, 'PASS' if ok else f'FAIL {str(detail)[:300]}', flush=True)
+try:
+    r = subprocess.run(['node', '-e', AGENT, url], capture_output=True, text=True, timeout=60)
+    got = json.loads(r.stdout or '{}'); text = ' '.join(got.get('errors', []))
+    check('agent client: snapshot, click, fill, evaluate, screenshot', 'clicked' in got.get('tree', '') and got.get('value') == 'hi' and got.get('shot'), r.stdout + r.stderr)
+    check('agent client: page error and 404 captured', 'boom' in text and '404' in text, got)
+    check('agent client: disconnect rejects pending commands', got.get('disconnectRejectsPending') is True, got)
+    with sync_playwright() as p:
+        pg = p.chromium.launch().new_page(viewport={'width': 1360, 'height': 800}); pg.goto(base + '/tests/blank.html')
+        pg.evaluate("async()=>{const{remoteBrowser}=await import('/dist/browser.js');document.body.innerHTML='<div id=b style=\"display:flex;flex-direction:column;height:600px\"></div>';window.rb=remoteBrowser(document.querySelector('#b'),{url:'ws://localhost:8090',token:'t'})}")
+        pg.evaluate("u=>rb.tools.call('navigate',{url:u})", url); pg.click('.rb-dev')
+        pg.locator('.dt-list').get_by_text('hello log').wait_for(timeout=10000)
+        pg.fill('.dt-eval', '1+41'); pg.press('.dt-eval', 'Enter'); pg.locator('.dt-list').get_by_text('42').wait_for(timeout=10000); check('browser DevTools panel and eval', True)
+        pg.goto(base + '/ide/'); pg.wait_for_function("document.querySelector('#status').textContent==='Ready'", timeout=60000)
+        uploaded = pg.evaluate("agent.call('upload_files',{files:[{path:'agent-upload/src/Agent.jsx',content:'export default function Agent(){ return <h1>agent upload</h1> }'},{path:'agent-upload/public/asset.bin',contentBase64:'AAEC/w=='}]})")
+        pg.wait_for_function("async () => (await rt.readText('agent-upload/src/Agent.jsx')).includes('agent upload')")
+        check('IDE AI agent uploads nested source and binary files through HTTP endpoint', uploaded['filesWritten'] == 2 and uploaded['bytesWritten'] > 0, uploaded)
+        pg.locator('#upload-files-input').set_input_files({'name': 'manual-upload.txt', 'mimeType': 'text/plain', 'buffer': b'uploaded from picker'})
+        pg.wait_for_function("async () => (await rt.readText('manual-upload.txt'))==='uploaded from picker'")
+        check('IDE file picker uploads into current workspace', True)
+        pg.click('#run'); v = pg.frame_locator('#view iframe'); v.get_by_text('Count 0').wait_for(timeout=150000)
+        pg.evaluate("""agent.call('write_file',{path:'main.js',content:"console.log('from app');document.body.append('edited');setTimeout(()=>{throw new Error('app boom')},200)"})""")
+        v.get_by_text('edited').wait_for(timeout=30000); pg.wait_for_timeout(1500)
+        logs = pg.evaluate("agent.call('logs',{source:'preview'})")
+        check('IDE agent sees preview console and errors', any('from app' in e['text'] for e in logs) and any('app boom' in e['text'] and e['level'] == 'error' for e in logs), logs)
+        run = pg.evaluate("agent.call('run',{command:'node',args:['-e','process.exit(3)']})"); check('IDE agent gets exit codes', run['exitCode'] == 3, run)
+        pg.click('#dev'); pg.locator('#devpanel .dt-list').get_by_text('from app').first.wait_for(timeout=5000); check('IDE DevTools panel', True)
+except Exception as e:
+    failed = True; print('FAIL', str(e)[:500])
+finally:
+    bs.kill()
+    site.shutdown(); s.shutdown()
+sys.exit(bool(failed))
