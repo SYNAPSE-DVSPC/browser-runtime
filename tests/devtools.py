@@ -8,9 +8,13 @@ class H(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
         self.send_response(200 if self.path == '/' else 404); self.send_header('Content-Type', 'text/html'); self.end_headers()
         if self.path == '/': self.wfile.write(PAGE)
-site = http.server.ThreadingHTTPServer(('127.0.0.1', 0), H); threading.Thread(target=site.serve_forever, daemon=True).start()
+site = http.server.ThreadingHTTPServer(('127.0.0.1', 0), H)
+site_thread = threading.Thread(target=site.serve_forever, name='devtools-fixture-http', daemon=True)
+site_thread.start()
 url = f'http://127.0.0.1:{site.server_port}/'
-s = server(0); threading.Thread(target=s.serve_forever, daemon=True).start()
+s = server(0)
+ide_thread = threading.Thread(target=s.serve_forever, name='devtools-ide-http', daemon=True)
+ide_thread.start()
 base = f'http://127.0.0.1:{s.server_port}'
 def start_browser_server():
     process = subprocess.Popen(
@@ -85,7 +89,7 @@ try:
         pg.evaluate("async([url,token])=>{const{remoteBrowser}=await import('/dist/browser.js');document.body.innerHTML='<div id=b style=\"display:flex;flex-direction:column;height:600px\"></div>';window.rb=remoteBrowser(document.querySelector('#b'),{url,token})}", [browser_ws, 't'])
         pg.evaluate("u=>rb.tools.call('navigate',{url:u})", url); pg.click('.rb-dev')
         pg.locator('.dt-list').get_by_text('hello log').wait_for(timeout=10000)
-        pg.fill('.dt-eval', '1+41'); pg.press('.dt-eval', 'Enter'); pg.locator('.dt-list').get_by_text('42').wait_for(timeout=10000); check('browser DevTools panel and eval', True)
+        pg.fill('.dt-eval', '1+41'); pg.press('.dt-eval', 'Enter'); pg.locator('.dt-list > div').filter(has_text=re.compile(r'^\[eval\] > 1\+41\s+42$')).wait_for(timeout=10000); check('browser DevTools panel and eval', True)
         # This test uses the legacy editable starter and its Count 0 preview. The
         # default vanilla template now targets the Browser Runtime's `vanilla ok`
         # server starter, so select Vivari explicitly for this fixture.
@@ -134,7 +138,15 @@ finally:
         except subprocess.TimeoutExpired:
             bs.kill(); bs.wait(timeout=5)
     if bs.stdout: bs.stdout.close()
-    site.shutdown(); site.server_close(); s.shutdown()
-    if getattr(s, 'preview_server', None):
-        s.preview_server.server_close()
+    # Stop each accept loop before closing its socket. server() owns a separate
+    # preview HTTP server thread as well as the IDE HTTP server.
+    site.shutdown(); site_thread.join(timeout=5); site.server_close()
+    s.shutdown(); ide_thread.join(timeout=5); s.server_close()
+    preview_server = getattr(s, 'preview_server', None)
+    preview_thread = getattr(s, 'preview_thread', None)
+    if preview_server:
+        preview_server.shutdown()
+        if preview_thread:
+            preview_thread.join(timeout=5)
+        preview_server.server_close()
 sys.exit(bool(failed))

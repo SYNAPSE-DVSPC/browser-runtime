@@ -314,5 +314,25 @@ class SiteServerTests(unittest.TestCase):
         self.assertIn("/ide/?runtime=vivari", source)
         self.assertIn("get_by_text('Count 0')", source)
 
+    def test_ide_browser_runtime_preview_uses_request_id_relay_and_corp(self):
+        ide_main = (ROOT / 'ide' / 'main.js').read_text(encoding='utf-8')
+        preview_worker = (ROOT / 'ide' / 'browser-runtime-preview-sw.js').read_text(encoding='utf-8')
+        self.assertIn("typeof data.requestId !== 'string'", ide_main)
+        self.assertIn("type: 'browser-runtime-preview-response'", ide_main)
+        self.assertIn("headers.set('cross-origin-resource-policy', 'cross-origin')", preview_worker)
+        self.assertNotIn('event.ports?.[0]', ide_main)
+
+    def test_devtools_eval_locator_targets_the_exact_eval_row(self):
+        harness = (ROOT / 'tests' / 'devtools.py').read_text(encoding='utf-8')
+        self.assertIn(r"filter(has_text=re.compile(r'^\[eval\] > 1\+41\s+42$'))", harness)
+
+    def test_template_harness_tracks_native_starters_and_actual_vite_port(self):
+        harness = (ROOT / 'tests' / 'templates.py').read_text(encoding='utf-8')
+        self.assertIn("BROWSER_NATIVE = {'react', 'vue'}", harness)
+        self.assertIn("initial, clicked = 'Clicked 0 times', 'Clicked 1 times'", harness)
+        self.assertIn('announced_port', harness)
+        self.assertIn('selector.select_option', harness)
+        self.assertIn('diagnostics(page, name, events)', harness)
+
 if __name__ == '__main__':
     unittest.main(verbosity=2)

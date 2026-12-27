@@ -592,15 +592,26 @@ try {
   let mini = runtimeMode === 'vivari' ? miniBrowser($('view'), rt) : createBrowserPreview();
   let remoteSession;
   const onBrowserRuntimePreviewRequest = async event => {
-    const data = event.data, channel = event.ports?.[0];
-    if (runtimeMode !== 'browser' || event.origin !== previewOrigin || event.source !== browserSetupFrame?.contentWindow || data?.type !== 'browser-runtime-preview-request' || data.session !== browserSession || !channel) return;
+    const data = event.data;
+    if (runtimeMode !== 'browser' || event.origin !== previewOrigin || event.source !== browserSetupFrame?.contentWindow || data?.type !== 'browser-runtime-preview-request' || data.session !== browserSession) return;
+    // The shared setup frame retains the Service Worker's MessagePort in its
+    // pending map and relays requests by ID. Reply through window.postMessage;
+    // the port is deliberately not transferred to this cross-origin parent.
+    if (typeof data.requestId !== 'string' || !/^\d+-[a-f0-9]+$/i.test(data.requestId)) return;
+    let response;
     try {
       const method = String(data.method || 'GET').toUpperCase();
-      if (!Number.isInteger(data.port) || data.port < 1 || data.port > 65535 || typeof data.path !== 'string' || !data.path.startsWith('/') || data.path.includes('..') || !['GET','HEAD'].includes(method)) throw new Error('invalid preview request');
-      const result = await rt.request(data.port, data.path, method);
-      channel.postMessage({ status: result.status, headers: result.headers, body: result.body });
-    } catch (error) { channel.postMessage({ status: 502, headers: { 'content-type': 'text/plain; charset=utf-8' }, body: error instanceof Error ? error.message : String(error) }); }
-    finally { channel.close(); }
+      if (!Number.isInteger(data.port) || data.port < 1 || data.port > 65535 || typeof data.path !== 'string' || !data.path.startsWith('/') || data.path.includes('..') || !['GET', 'HEAD'].includes(method)) throw new Error('invalid preview request');
+      // Keep the host request deadline below the setup-frame (32s) and
+      // Service Worker (35s) response deadlines.
+      const result = await rt.request(data.port, data.path, method, 30_000);
+      response = { status: result.status, headers: result.headers, body: result.body };
+    } catch (error) {
+      response = { status: 502, headers: { 'content-type': 'text/plain; charset=utf-8' }, body: error instanceof Error ? error.message : String(error) };
+    }
+    browserSetupFrame?.contentWindow?.postMessage({
+      type: 'browser-runtime-preview-response', session: browserSession, requestId: data.requestId, response,
+    }, previewOrigin);
   };
   if (previewAvailable) addEventListener('message', onBrowserRuntimePreviewRequest);
   $('web').onclick = async () => {
