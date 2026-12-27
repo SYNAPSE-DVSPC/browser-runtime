@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Worker, MessageChannel } from 'node:worker_threads';
+import { createServer } from 'node:http';
 import { BrowserRuntime, WorkerJsEngine, VirtualFS, satisfies, toolset, DevLog, VivariRuntime, agentTools } from '../dist/index.js';
 import { startBrowserServer } from '../server/browser-server.mjs';
 
@@ -91,6 +92,82 @@ test('npm install timeout is independent of the JavaScript runtime timeout', asy
   assert.equal(result.exitCode, 1);
   assert.match(result.stderr, /intentional registry fixture failure/);
   await r.dispose();
+});
+
+test('pending fetch and response-body reads keep the worker process alive', async () => {
+  const server = createServer((_request, response) => setTimeout(() => response.end('delayed fetch result'), 500));
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  const address = server.address();
+  const r = await make();
+  try {
+    const code = "(async () => { const response = await fetch('http://127.0.0.1:" + address.port + "/slow'); console.log(await response.text()); })()";
+    r.fs.writeFile('/workspace/fetch.js', code);
+    const result = await r.exec('node', ['fetch.js'], { timeoutMs: 1800 }).wait();
+    assert.equal(result.status, 'completed', result.stderr);
+    assert.equal(result.stdout, 'delayed fetch result\n');
+  } finally {
+    await r.dispose();
+    await new Promise(resolve => server.close(resolve));
+  }
+});
+
+test('worker filesystem preserves binary writes and Node path join/dirname behavior', async () => {
+  const r = await make();
+  try {
+    r.fs.writeFile('/workspace/fs-paths.js', "const fs = require('fs'); const path = require('path'); fs.mkdirSync('assets', { recursive: true }); fs.writeFileSync('assets/logo.bin', new Uint8Array([0, 137, 80, 78, 71, 255])); console.log(path.join('..', 'x')); console.log(path.dirname('/workspace/src/index.js'));");
+    const result = await r.exec('node', ['fs-paths.js']).wait();
+    assert.equal(result.status, 'completed', result.stderr);
+    assert.equal(result.stdout, '../x\n/workspace/src\n');
+    assert.deepEqual([...r.fs.readFile('/workspace/assets/logo.bin')], [0, 137, 80, 78, 71, 255]);
+  } finally { await r.dispose(); }
+});
+
+test('HTTP preview request forwards method, headers and request body', async () => {
+  const r = await make();
+  r.fs.writeFile('/workspace/http.js', "require('http').createServer((req, res) => { const chunks = []; req.on('data', chunk => chunks.push(typeof chunk === 'string' ? chunk : new TextDecoder().decode(chunk))); req.on('end', () => { res.writeHead(200, { 'x-user': req.headers['x-user'] || '' }); res.end(req.method + ' ' + req.url + ' ' + req.headers['content-type'] + ' ' + chunks.join('')); }); }).listen(3405)");
+  const process = r.exec('node', ['http.js']);
+  try {
+    await r.waitForPort(3405);
+    const response = await r.request(3405, '/submit?ok=1', { method: 'POST', headers: { 'X-User': 'ada', 'Content-Type': 'text/plain' }, body: 'hello' });
+    assert.equal(response.body, 'POST /submit?ok=1 text/plain hello');
+    assert.equal(response.headers['x-user'], 'ada');
+  } finally {
+    process.kill();
+    await process.wait();
+    await r.dispose();
+  }
+});
+
+test('runtime lockfile rejects lookalike registry hosts before downloading code', async () => {
+  const urls = [];
+  const registryTarball = 'https://registry.npmjs.org/left-pad/-/left-pad-1.3.0.tgz';
+  const r = await BrowserRuntime.create({
+    engine: new WorkerJsEngine(factory),
+    fetch: async url => {
+      urls.push(String(url));
+      if (String(url) === 'https://registry.npmjs.org/left-pad') {
+        return new Response(JSON.stringify({
+          'dist-tags': { latest: '1.3.0' },
+          versions: { '1.3.0': { dist: { tarball: registryTarball, integrity: 'sha512-YQ==' }, dependencies: {} } },
+        }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+      }
+      return new Response('stop after URL validation', { status: 503 });
+    },
+  });
+  r.fs.writeFile('/workspace/package.json', JSON.stringify({ dependencies: { 'left-pad': '1.3.0' } }));
+  r.fs.writeFile('/workspace/runtime-lock.json', JSON.stringify({
+    '/workspace/node_modules/left-pad': {
+      version: '1.3.0',
+      dist: { tarball: 'https://registry.npmjs.org.evil.example/left-pad/-/left-pad-1.3.0.tgz', integrity: 'sha512-YQ==' },
+      dependencies: {},
+    },
+  }));
+  try {
+    const result = await r.exec('npm', ['install']).wait();
+    assert.equal(result.status, 'failed');
+    assert.deepEqual(urls, ['https://registry.npmjs.org/left-pad', registryTarball]);
+    assert.equal(urls.some(url => url.includes('registry.npmjs.org.evil.example')), false);
+  } finally { await r.dispose(); }
 });
 
 test('real npm install, npm start, server request', async () => {
@@ -485,15 +562,14 @@ test('DevLog isolates failing subscribers and honors a zero result limit', () =>
   assert.deepEqual(log.query({ limit: 0 }), []);
 });
 
-test('production remote browser refuses incomplete authentication and egress configuration', async () => {
+test('production remote browser requires authentication and the package-managed egress policy', async () => {
   await assert.rejects(startBrowserServer({ production: true }), /requires an asynchronous per-session authenticate/);
   const auth = () => ({ userId: 'u', workspaceId: 'w', sessionId: 's' });
-  await assert.rejects(startBrowserServer({ production: true, authenticate: auth }), /requires an egressProxy/);
-  await assert.rejects(startBrowserServer({ production: true, authenticate: auth, egressProxy: { server: 'http://127.0.0.1:3128' } }), /explicit origin allowlist/);
-  await assert.rejects(startBrowserServer({ production: true, authenticate: auth, egressProxy: { server: 'http://127.0.0.1:3128' }, origins: [] }), /explicit origin allowlist/);
-  await assert.rejects(startBrowserServer({ production: true, authenticate: auth, egressProxy: { server: 'http://127.0.0.1:3128', bypass: 'localhost' }, origins: ['https://app.example'] }), /cannot configure bypass hosts/);
-  await assert.rejects(startBrowserServer({ production: true, authenticate: auth, egressProxy: { server: 'http://127.0.0.1:3128' }, origins: ['https://app.example'], allowPrivate: true }), /cannot enable allowPrivate/);
-  await assert.rejects(startBrowserServer({ production: true, authenticate: auth, egressProxy: { server: 'http://127.0.0.1:3128' }, origins: ['https://app.example'], host: '0.0.0.0' }), /must bind to loopback/);
+  await assert.rejects(startBrowserServer({ production: true, authenticate: auth }), /explicit origin allowlist/);
+  await assert.rejects(startBrowserServer({ production: true, authenticate: auth, origins: [] }), /explicit origin allowlist/);
+  await assert.rejects(startBrowserServer({ production: true, authenticate: auth, origins: ['https://app.example'], allowPrivate: true }), /cannot enable allowPrivate/);
+  await assert.rejects(startBrowserServer({ production: true, authenticate: auth, origins: ['https://app.example'], host: '0.0.0.0' }), /must bind to loopback/);
+  await assert.rejects(startBrowserServer({ authenticate: auth, egressProxy: { server: 'http://proxy.example:3128' } }), /custom egressProxy is unsupported/);
 });
 
 

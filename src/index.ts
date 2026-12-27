@@ -21,7 +21,6 @@ export interface Diagnostic { code: 'unsupported-capability' | 'runtime-error' |
 export interface ExecutionResult { processId: string; command: string; exitCode: number | null; status: Status; stdout: string; stderr: string; durationMs: number; errors: Diagnostic[] }
 export interface Options { engine?: ExecutionEngine; timeoutMs?: number; npmTimeoutMs?: number; maxProcesses?: number; maxOutputChars?: number; maxFileBytes?: number; maxWorkspaceBytes?: number; maxFiles?: number; maxExecutionTimeoutMs?: number; workspaceId?: string; env?: Record<string, string>; fetch?: typeof fetch }
 export interface HttpResponse { status: number; headers: Record<string, string>; body: string }
-export interface HttpRequestOptions { method?: string; headers?: Record<string, string>; body?: string | Uint8Array; timeoutMs?: number }
 
 function idb<T>(mode: IDBTransactionMode, f: (s: IDBObjectStore) => IDBRequest<T>): Promise<T> {
   if (typeof indexedDB === 'undefined') return Promise.reject(new Error('IndexedDB is unavailable in this environment'));
@@ -86,7 +85,7 @@ export class RuntimeProcess {
 export interface RuntimeInspection { ports: number[]; processes: { processId: string; command: string; status: Status }[] }
 export interface RuntimeLifecycle { inspect(): RuntimeInspection; dispose(): Promise<void> }
 export interface ProcessRuntime extends RuntimeLifecycle { exec(command: string, args?: string[], opts?: { timeoutMs?: number }): RuntimeProcess }
-export interface PortPreviewRuntime { onPort(f: (port: number) => void): () => void; waitForPort(port: number, timeoutMs?: number): Promise<void>; request(port: number, path?: string, options?: string | HttpRequestOptions, timeoutMs?: number): Promise<HttpResponse> }
+export interface PortPreviewRuntime { onPort(f: (port: number) => void): () => void; waitForPort(port: number, timeoutMs?: number): Promise<void>; request(port: number, path?: string): Promise<HttpResponse> }
 export interface WorkspaceFilesystem { readText(path: string): Promise<string> | string; writeFile(path: string, data: string | Uint8Array): Promise<void> | void; list(dir?: string): Promise<string[]> | string[]; listTree?(): Promise<{ files: string[]; directories: string[] }> | { files: string[]; directories: string[] }; deleteFile?(path: string): Promise<void> | void; deleteDirectory?(path: string, recursive?: boolean): Promise<void> | void; createDirectory?(path: string): Promise<void> | void }
 export interface InteractiveShell { shell(cols: number, rows: number, write: (data: string) => void): Promise<{ send(data: string): unknown; resize(cols: number, rows: number): unknown; exit: Promise<number> }> }
 export interface PreviewRuntime { previewUrl?(port: number, path?: string): string; url?(port: number, path?: string): string; attachPreview?(frame: HTMLIFrameElement): () => void }
@@ -173,19 +172,15 @@ export class BrowserRuntime implements DevRuntime, WorkspaceFilesystem {
     if (error) item.reject(error); else item.resolve(result!);
   }
   onPort(f: (port: number) => void) { this.assertActive(); this.portSubs.add(f); return () => { this.portSubs.delete(f); }; }
-  request(port: number, url = '/', methodOrOptions: string | HttpRequestOptions = 'GET', timeoutMs = 5000): Promise<HttpResponse> {
+  request(port: number, url = '/', method = 'GET', timeoutMs = 5000): Promise<HttpResponse> {
     this.assertActive();
-    const options: HttpRequestOptions = typeof methodOrOptions === 'string' ? { method: methodOrOptions } : (methodOrOptions ?? {});
-    timeoutMs = this.timeout(options.timeoutMs ?? timeoutMs, 5000);
-    const method = String(options.method ?? 'GET').toUpperCase();
-    const headers = Object.fromEntries(Object.entries(options.headers ?? {}).map(([name, value]) => [name.toLowerCase(), String(value)]));
-    const body = options.body === undefined ? undefined : typeof options.body === 'string' ? options.body : options.body.slice();
+    timeoutMs = this.timeout(timeoutMs, 5000);
     const server = this.servers.get(port), id = this.nextId++;
     if (!server || server.p.status !== 'running') return Promise.reject(new Error('nothing listening on port ' + port));
     return new Promise((resolve, reject) => {
-      const timer = setTimeout(() => this.settleRequest(id, undefined, new Error('request timed out after ' + timeoutMs + ' ms')), timeoutMs);
+      const timer = setTimeout(() => this.settleRequest(id, undefined, new Error(`request timed out after ${timeoutMs} ms`)), timeoutMs);
       this.pending.set(id, { processId: server.p.processId, port, resolve, reject, timer });
-      try { server.send({ type: 'request', id, port, url, method, headers, ...(body === undefined ? {} : { body }) }); }
+      try { server.send({ type: 'request', id, port, url, method }); }
       catch (e) { this.settleRequest(id, undefined, e instanceof Error ? e : new Error(String(e))); }
     });
   }

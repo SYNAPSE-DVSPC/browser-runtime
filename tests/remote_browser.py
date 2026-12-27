@@ -73,7 +73,7 @@ try:
         click(165); tab('oauth popup'); print('popup opens as tab PASS'); tab('login'); pg.wait_for_function("document.querySelectorAll('.rb-tabs button').length===3", timeout=20000); print('popup closes PASS')
         pg.wait_for_timeout(800); click(215); tab('confirmed'); print('confirm dialog PASS')
         pg.evaluate(open_js, [servers[1][1], 't']); pg.wait_for_function("document.querySelector('.rb-tabs button')")
-        bar.fill(base + '/'); bar.press('Enter'); pg.wait_for_function("document.querySelector('input').value.includes('BLOCKED_BY_CLIENT')"); print('private network blocked PASS')
+        bar.fill(base + '/'); bar.press('Enter'); tab('Blocked by Browser Runtime'); print('proxy blocks private-network HTTP destinations PASS')
         pg.evaluate(open_js, [servers[0][1], 'wrong']); pg.wait_for_function("document.querySelector('input').value.includes('authentication failed')"); print('bad token rejected PASS')
 finally:
     for process, _ in servers:
