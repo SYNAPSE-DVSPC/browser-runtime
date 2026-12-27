@@ -40,7 +40,7 @@ for (const file of ['README.md', 'CONTRIBUTING.md', 'docs/public/OVERVIEW.md', '
   if (!content.includes('gc-ed-ship') || !content.includes('SYNAPSE-DVSPC')) {
     errors.push(`${file} must include the project lead and organization references.`);
   }
-  if (/github\\.com\\/gc_synapse|\\bGC\\s*\\(gc_synapse\\)/i.test(content)) {
+  if (/github\.com\/gc_synapse|\bGC\s*\(gc_synapse\)/i.test(content)) {
     errors.push(`${file} still attributes the project to the old GitHub identity gc_synapse.`);
   }
 }
