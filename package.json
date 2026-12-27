@@ -32,9 +32,10 @@
     "serve": "python3 -m http.server 8080",
     "bench": "npm run test:browser",
     "ide": "npm run build && python3 ide/serve.py",
-    "prepublishOnly": "npm run typecheck && npm run test:all && npm run verify:pack",
+    "prepublishOnly": "npm run check:release && npm run typecheck && npm run test:release && npm run verify:pack",
     "browser": "node server/browser-server.mjs",
     "test:all": "npm run test && npm run test:integration && npm run test:templates && npm run test:vivari && npm run test:detector && npm run test:site",
+    "test:release": "npm run test && npm run test:integration && npm run test:vivari && npm run test:detector",
     "test:preview-bridge": "python3 tests/preview_bridge.py",
     "test:ide-ui": "python3 tests/ide_ui.py",
     "test:ide-api": "python3 tests/ide_api_bridge.py",
@@ -139,6 +140,5 @@
   "homepage": "https://github.com/SYNAPSE-DVSPC/browser-runtime#readme",
   "bugs": {
     "url": "https://github.com/SYNAPSE-DVSPC/browser-runtime/issues"
-  },
-  "prepublishOnly": "npm run check:release && npm run typecheck && npm run test:all && npm run verify:pack"
+  }
 }

@@ -28,7 +28,7 @@ The public homepage and product story live in `index.html` and `site/`. The firs
 Install the SDK after its public npm release:
 
 ```sh
-npm install browser-runtime
+npm install browser-runtime@beta
 ```
 
 For source development before publication, clone [the SYNAPSE-DVSPC repository](https://github.com/SYNAPSE-DVSPC/browser-runtime) and follow the contributor setup below.
@@ -168,6 +168,10 @@ A capability moves through explicit evidence levels:
 
 The conformance lab records `pass`, `fail`, `blocked` and `not run` independently. A framework logo, starter or successful server boot is not enough to claim full support. We publish limitations and failures alongside successful evidence.
 
+## Known limitation in 0.5.6
+
+The React and Vue starter previews in the IDE's **Browser Runtime** mode are currently unqualified. In the automated Chromium template run, both development servers start and report port 3000, but their preview frames end at `chrome-error://chromewebdata/` instead of rendering the starter. Svelte and Solid passed in the same run. This is a scoped IDE template-preview limitation; it does not describe a failure of the main application flows or the core SDK checks. React/Vue IDE preview support must not be treated as verified in this release. The failures remain visible in the non-blocking template-conformance job and are tracked for a follow-up fix.
+
 ## Security model
 
 Browser workers share the security context of their origin and can access browser worker APIs and network surfaces. The SDK is **not a hardened multi-tenant sandbox**. Run untrusted customer code only in a separately isolated VM/container/provider with enforced resource limits, per-user isolation and network egress policy. A dedicated preview origin reduces exposure but does not create OS isolation.
@@ -189,11 +193,12 @@ npm run test:ide-ui
 npm run test:ide-api
 npm run test:start-all
 npm run test:site
+npm run test:release
 npm run test:templates
 npm run verify:pack
 ```
 
-Browser integration tests additionally require Python Playwright and Chromium. Vivari tests additionally require the Vivari setup. Do not treat unavailable prerequisites as successful tests. The [release checklist](docs/public/RELEASING.md) covers npm publication and validation. The [GitHub setup guide](docs/GITHUB-SETUP.md) explains the initial upload to `SYNAPSE-DVSPC/browser-runtime` on `main`.
+Browser integration tests additionally require Python Playwright and Chromium. Vivari tests additionally require the Vivari setup. `test:release` is the mandatory SDK/product release gate. `test:all` and `test:templates` remain the exhaustive conformance suite; known React/Vue IDE preview failures are reported separately and are not silently counted as passes. Do not treat unavailable prerequisites as successful tests. The [release checklist](docs/public/RELEASING.md) covers npm publication and validation. The [GitHub setup guide](docs/GITHUB-SETUP.md) explains the initial upload to `SYNAPSE-DVSPC/browser-runtime` on `main`.
 
 ## The journey
 
@@ -203,7 +208,7 @@ Browser Runtime is led by **[GC (`gc-ed-ship`)](https://github.com/gc-ed-ship)**
 
 ## Release status
 
-Browser Runtime `0.5.6` is a pre-1.0 release candidate. Public APIs may change before 1.0. This source repository is prepared for release, but this archive does not mean the package has been published to npm. Confirm npm package ownership and version availability, run the complete release gates, inspect the final tarball, and publish only from an authorized maintainer account.
+Browser Runtime `0.5.6` is a pre-1.0 beta candidate. Public APIs may change before 1.0. The intended npm publication uses the `beta` dist-tag, not `latest`. Confirm npm package ownership and version availability, run the mandatory release gate, review the separately reported template-conformance results and documented React/Vue limitation, inspect the final tarball, and publish only from an authorized maintainer account.
 
 ## License
 

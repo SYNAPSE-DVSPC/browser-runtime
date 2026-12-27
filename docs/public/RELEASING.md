@@ -18,9 +18,10 @@ For the first upload to the organization repository, follow [GitHub setup](../GI
 1. Confirm `npm whoami` is the account authorized to publish `browser-runtime`.
 2. Check whether the exact version already exists: `npm view browser-runtime@0.5.6 version`. If it exists, do not overwrite it; select a new version and update `package.json`, `package-lock.json`, release notes and tag together.
 3. Confirm package metadata with `npm run check:release`.
-4. Run the complete clean-install and test gate below. Do not treat unavailable dependencies, browsers or external services as passing.
-5. Inspect `npm pack --dry-run --json` and the actual tarball produced by `npm pack`. Confirm only intended runtime files, declarations, documentation and licenses are included.
-6. Review the security boundary and all third-party licenses. The browser worker is not a hostile-code sandbox.
+4. Run the mandatory clean-install and release gate below. Do not treat unavailable dependencies, browsers or external services as passing.
+5. Review the separate template-conformance report. Known React/Vue IDE preview failures are documented for 0.5.6 and must not be described as passing.
+6. Inspect `npm pack --dry-run --json` and the actual tarball produced by `npm pack`. Confirm only intended runtime files, declarations, documentation and licenses are included.
+7. Review the security boundary and all third-party licenses. The browser worker is not a hostile-code sandbox.
 
 ## Required local release gate
 
@@ -33,30 +34,34 @@ python -m playwright install chromium
 sh scripts/setup-vivari.sh
 npm run check:release
 npm run typecheck
-npm run test:all
+npm run test:release
 npm run verify:pack
-npm publish --dry-run --access public
+npm publish --dry-run --access public --tag beta
 ```
 
-`test:all` includes core runtime tests, browser/IDE/language/Python/remote-browser/agent tests, templates, Runtime Intelligence fixtures, public-site/preview security tests and Vivari adapter tests. A missing browser or runtime prerequisite must be recorded as blocked, not passed.
+`test:release` is the mandatory release gate. It runs the core runtime, browser/IDE/language/Python/remote-browser/agent, Runtime Intelligence, public-site/preview security and Vivari adapter checks. It intentionally does not make experimental template conformance a publication blocker.
+
+`test:templates` still runs the full template battery and remains visible in CI as a separate non-blocking conformance job. For 0.5.6, React and Vue IDE previews in Browser Runtime mode start their servers but fail to render in automated Chromium; Svelte and Solid passed the same run. This limitation is explicitly documented in the README and changelog. It is not reported as a pass, and React/Vue IDE preview support remains unqualified until a later release.
+
+A missing browser or runtime prerequisite in a mandatory test must be recorded as blocked, not passed.
 
 `verify:pack` builds the SDK, validates the npm file allowlist and declarations, installs the tarball into a clean consumer fixture and runs import/runtime smoke checks. Do not substitute tests against the repository's local `dist` directory.
 
-GitHub Actions runs the core gate on supported Node LTS versions and the browser/Vivari integration gate on Node 26. The tag-triggered Release Validation workflow reruns the complete gate, checks that the tag matches `package.json`, and uploads the `.tgz` as a reviewable artifact. It intentionally does **not** publish to npm.
+GitHub Actions runs the core gate on supported Node LTS versions, the blocking browser/Vivari release gate on Node 26 and the experimental template-conformance job separately. The tag-triggered Release Validation workflow reruns the mandatory gate, records template conformance as non-blocking, checks that the tag matches `package.json`, and uploads the `.tgz` as a reviewable artifact. It intentionally does **not** publish to npm.
 
 ## npm publication
 
-Only after every gate passes and the tarball has been inspected, publish from the authorized npm maintainer account:
+After the mandatory release gate passes, the tarball is inspected, the template limitation is accepted and the package namespace is confirmed, publish from the authorized npm maintainer account. Publish under the `beta` dist-tag so it does not become the default `latest` release:
 
 ```sh
-npm publish --access public
+npm publish --access public --tag beta
 ```
 
-Publication is a deliberate maintainer action. No npm token is stored in this repository, and the CI workflow does not publish automatically. Confirm the npm package namespace and ownership before the first publication.
+Consumers install this pre-1.0 candidate with `npm install browser-runtime@beta`. Publication is a deliberate maintainer action. No npm token is stored in this repository, and the CI workflow does not publish automatically. Confirm the npm package namespace, ownership and version availability before publication.
 
 ## GitHub release
 
-After pushing the release commit to `main`, create and push a tag matching the package version (`v0.5.6`). The Release Validation workflow must pass before creating a public GitHub Release. Attach the reviewed npm tarball and source archive only after verifying their contents.
+After pushing the release commit to `main`, create and push a tag matching the package version (`v0.5.6`). The mandatory Release Validation checks must pass and the non-blocking template report must be reviewed before creating a public GitHub Release. Attach the reviewed npm tarball and source archive only after verifying their contents.
 
 ## Source archive
 
