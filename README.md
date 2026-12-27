@@ -21,7 +21,7 @@ Browser Runtime combines four surfaces:
 - **First-party playground and IDE** — explore and run supported browser-native starter projects without requiring Vivari. Use the IDE's Browser Runtime mode for its bounded worker execution or select Vivari VM for richer shell and framework workflows.
 - **Operator + agent tooling** — file search, read/write/import, create/delete, command execution, project analysis, runtime inspection, logs, diagnostics and checkpoints through one validated tool registry.
 
-The public homepage and product story live in `index.html` and `site/`. The first-party playground lives in `playground/`.
+The public website is a standalone static site rooted at `site/`, with its own homepage, product pages, assets and security headers. It deploys independently and is intentionally excluded from the npm tarball. See [the public-site hosting guide](docs/SITE-HOSTING.md). The first-party playground remains in `playground/`.
 
 ## Quick start
 

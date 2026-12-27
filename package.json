@@ -80,8 +80,6 @@
     "server",
     "ide",
     "playground",
-    "site",
-    "index.html",
     "scripts/serve-site.py",
     "scripts/setup-vivari.sh",
     "scripts/start-all.mjs",

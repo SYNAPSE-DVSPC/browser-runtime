@@ -22,6 +22,7 @@ For the first upload to the organization repository, follow [GitHub setup](../GI
 5. Review the separate template-conformance report. Known React/Vue IDE preview failures are documented for 0.5.6 and must not be described as passing.
 6. Inspect `npm pack --dry-run --json` and the actual tarball produced by `npm pack`. Confirm only intended runtime files, declarations, documentation and licenses are included.
 7. Review the security boundary and all third-party licenses. The browser worker is not a hostile-code sandbox.
+8. Confirm the public marketing website is deployed separately from `site/`; the website is intentionally excluded from the npm SDK tarball. See [the site hosting guide](../SITE-HOSTING.md).
 
 ## Required local release gate
 
@@ -48,6 +49,10 @@ A missing browser or runtime prerequisite in a mandatory test must be recorded a
 `verify:pack` builds the SDK, validates the npm file allowlist and declarations, installs the tarball into a clean consumer fixture and runs import/runtime smoke checks. Do not substitute tests against the repository's local `dist` directory.
 
 GitHub Actions runs the core gate on supported Node LTS versions, the blocking browser/Vivari release gate on Node 26 and the experimental template-conformance job separately. The tag-triggered Release Validation workflow reruns the mandatory gate, records template conformance as non-blocking, checks that the tag matches `package.json`, and uploads the `.tgz` as a reviewable artifact. It intentionally does **not** publish to npm.
+
+## Independent public website
+
+The marketing website is a standalone static deployment rooted at `site/`. It is not distributed inside the SDK npm tarball and does not share the SDK release cadence. See [the hosting guide](../SITE-HOSTING.md) for the free Cloudflare Pages deployment configuration.
 
 ## npm publication
 

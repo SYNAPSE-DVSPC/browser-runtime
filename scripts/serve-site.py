@@ -53,11 +53,25 @@ class SiteHandler(NoDirectoryListing, http.server.SimpleHTTPRequestHandler):
         if route == '/ide/monaco-worker-bootstrap.js':
             return str(ROOT / 'ide' / 'monaco-worker-bootstrap.js')
         if route in ('', '/'):
-            return str(ROOT / 'index.html')
+            site_index = ROOT / 'site' / 'index.html'
+            # The npm tarball intentionally omits the public marketing site. In
+            # that distribution, keep the local product launcher useful by
+            # opening the packaged Playground at the root URL.
+            return str(site_index if site_index.is_file() else ROOT / 'playground' / 'index.html')
+        site_pages = {
+            '/product.html': 'product.html',
+            '/journey.html': 'journey.html',
+            '/team.html': 'team.html',
+            '/security.html': 'security.html',
+            '/docs.html': 'docs.html',
+            '/404.html': '404.html',
+        }
+        if route in site_pages:
+            return safe_join(ROOT / 'site', site_pages[route])
         if route in ('/playground', '/playground/'):
             return str(ROOT / 'playground' / 'index.html')
         allowed = (
-            ('/site/', ROOT / 'site'),
+            ('/assets/', ROOT / 'site' / 'assets'),
             ('/playground/', ROOT / 'playground'),
             ('/docs/public/', ROOT / 'docs' / 'public'),
             ('/dist/', ROOT / 'dist'),
@@ -78,7 +92,7 @@ class SiteHandler(NoDirectoryListing, http.server.SimpleHTTPRequestHandler):
         self.send_header('Content-Security-Policy', f"default-src 'self'; script-src 'self' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src {connect_sources}; worker-src 'self' blob: data:; frame-src http://localhost:* http://127.0.0.1:*")
         if route == '/' or route.endswith('.html'):
             self.send_header('Cache-Control', 'no-cache')
-        elif route.startswith('/site/assets/'):
+        elif route.startswith('/assets/'):
             self.send_header('Cache-Control', 'public, max-age=3600')
         else:
             self.send_header('Cache-Control', 'no-cache')
@@ -110,7 +124,8 @@ class SiteHandler(NoDirectoryListing, http.server.SimpleHTTPRequestHandler):
             super().end_headers()
             self.wfile.write(body)
             return
-        allowed = route in ('/', '/playground', '/playground/', '/README.md', '/ide/monaco-worker-bootstrap.js') or route.startswith(('/site/', '/playground/', '/docs/public/', '/dist/', '/node_modules/monaco-editor/min/'))
+        public_pages = ('/', '/product.html', '/journey.html', '/team.html', '/security.html', '/docs.html', '/404.html')
+        allowed = route in (*public_pages, '/playground', '/playground/', '/README.md', '/ide/monaco-worker-bootstrap.js') or route.startswith(('/assets/', '/playground/', '/docs/public/', '/dist/', '/node_modules/monaco-editor/min/'))
         if not allowed:
             self.send_error(404, 'Not found')
             return

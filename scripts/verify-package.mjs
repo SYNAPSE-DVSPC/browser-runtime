@@ -41,6 +41,9 @@ try {
   for (const forbidden of ['docs/HANDOFF.md', 'docs/ENGINE_EVALUATION.md', 'docs/ARCHITECTURE.md']) {
     if (files.has(forbidden)) throw new Error(`internal document leaked into npm tarball: ${forbidden}`);
   }
+  if ([...files].some(path => path === 'index.html' || path.startsWith('site/'))) {
+    throw new Error('public website files leaked into the npm tarball; deploy site/ independently');
+  }
   if ([...files].some(path => path.startsWith('node_modules/') || path.startsWith('tests/'))) {
     throw new Error('development-only files leaked into npm tarball');
   }

@@ -129,13 +129,13 @@ try:
                 timeout=15000,
             )
             address = pg.locator('#view input[aria-label="Address"]')
-            address.fill(base + '/site/product.html')
+            address.fill(base + '/product.html')
             address.press('Enter')
             pg.wait_for_function("""() => {
                 const canvas = document.querySelector('#view canvas');
                 const address = document.querySelector('#view input[aria-label=\"Address\"]');
                 const tabs = [...document.querySelectorAll('#view .rb-tabs button')].map(button => button.textContent || '');
-                return Boolean(canvas && canvas.width > 300 && address?.value.includes('/site/product.html') && tabs.some(title => title.includes('Browser Runtime')));
+                return Boolean(canvas && canvas.width > 300 && address?.value.includes('/product.html') && tabs.some(title => title.includes('Browser Runtime')));
             }""", timeout=30000)
             check('IDE web browser navigation and rendered frame', True)
         except Exception as error:

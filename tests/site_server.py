@@ -75,14 +75,14 @@ class SiteServerTests(unittest.TestCase):
         origin = f'http://127.0.0.1:{self.site_port}'
         pages = {
             '/': b'Build where the browser already is',
-            '/site/product.html': b'Project understanding meets browser-native execution',
-            '/site/journey.html': b'What we\'re trying to prove',
-            '/site/team.html': b'GC',
-            '/site/security.html': b'Security',
-            '/site/docs.html': b'Developer documentation',
+            '/product.html': b'Project understanding meets browser-native execution',
+            '/journey.html': b'What we\'re trying to prove',
+            '/team.html': b'GC',
+            '/security.html': b'Security',
+            '/docs.html': b'Developer documentation',
             '/playground/': b'Browser Runtime Playground',
-            '/site/assets/favicon.svg': b'<svg',
-            '/site/assets/social-card.svg': b'<svg',
+            '/assets/favicon.svg': b'<svg',
+            '/assets/social-card.svg': b'<svg',
             '/docs/public/OVERVIEW.md': b'What we are building',
             '/docs/public/CONTRIBUTING.md': b'Contributing to Browser Runtime',
         }
@@ -141,7 +141,7 @@ class SiteServerTests(unittest.TestCase):
     def test_python_server_navigates_remote_browser_before_waiting_for_screencast(self):
         harness = (ROOT / 'tests' / 'python_server.py').read_text(encoding='utf-8')
         self.assertIn("'BROWSER_ALLOW_PRIVATE': '1'", harness)
-        self.assertIn("address.fill(base + '/site/product.html')", harness)
+        self.assertIn("address.fill(base + '/product.html')", harness)
         self.assertIn("address.press('Enter')", harness)
         self.assertIn("canvas.width > 300", harness)
         self.assertIn('Browser service output:', harness)
@@ -334,6 +334,23 @@ class SiteServerTests(unittest.TestCase):
         self.assertIn('announced_port', harness)
         self.assertIn('selector.select_option', harness)
         self.assertIn('diagnostics(page, name, events)', harness)
+
+    def test_public_site_is_a_self_contained_static_deployment_outside_the_npm_package(self):
+        package = json.loads((ROOT / 'package.json').read_text(encoding='utf-8'))
+        self.assertNotIn('site', package['files'])
+        self.assertNotIn('index.html', package['files'])
+        verify = (ROOT / 'scripts' / 'verify-package.mjs').read_text(encoding='utf-8')
+        self.assertIn("path.startsWith('site/')", verify)
+        self.assertIn("path === 'index.html'", verify)
+        for filename in ('index.html', 'product.html', 'journey.html', 'team.html', 'security.html', 'docs.html', '404.html'):
+            content = (ROOT / 'site' / filename).read_text(encoding='utf-8')
+            self.assertNotIn('/site/', content, filename)
+            self.assertNotIn('href="/playground/"', content, filename)
+            self.assertNotIn('href="/docs/public/', content, filename)
+        headers = (ROOT / 'site' / '_headers').read_text(encoding='utf-8')
+        self.assertIn('Content-Security-Policy:', headers)
+        guide = (ROOT / 'docs' / 'SITE-HOSTING.md').read_text(encoding='utf-8')
+        self.assertIn('Root directory (advanced) | site', guide)
 
 if __name__ == '__main__':
     unittest.main(verbosity=2)
