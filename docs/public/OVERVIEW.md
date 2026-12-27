@@ -46,6 +46,10 @@ Each adapter is tested independently. The record must identify:
 
 A passing starter does not imply full framework compatibility. We will publish negative results and gaps, not hide them.
 
+### Manual browser evidence and automated conformance
+
+On 2026-12-27, the bundled React and Vue IDE starter paths in **Browser Runtime** mode were manually confirmed to render and respond to their starter interactions in a real browser. The automated Chromium template-conformance job still reports failures for these paths. Until the test harness is reconciled, report this as an automated-test discrepancy rather than a verified framework-preview failure. This evidence applies to the first-party starter fixtures only; arbitrary React/Vue projects still require their own qualification and verification.
+
 ## People and contribution
 
 The current product direction and core implementation are led by **[GC (`gc-ed-ship`)](https://github.com/gc-ed-ship)** within the [SYNAPSE-DVSPC GitHub organization](https://github.com/SYNAPSE-DVSPC). We will introduce maintainers and contributors by name and role only with their consent. The project is intended to grow through adapter ownership, conformance fixtures, runtime research, documentation and operator/agent tooling.

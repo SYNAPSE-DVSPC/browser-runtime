@@ -7,7 +7,7 @@ Notable user-facing changes are recorded here. Detailed engineering notes live i
 - Enabled user-triggered downloads inside the isolated IDE preview iframe, allowing browser-based tools such as conformance report exporters to download artifacts without removing the iframe sandbox.
 - Kept download permission scoped to the existing sandboxed preview; scripts, forms and popups remain separately controlled.
 - Published as `@gc_synapse/browser-runtime@0.5.6`; the npm registry reports both `latest` and `beta` dist-tags at `0.5.6`.
-- Known limitation: React and Vue IDE starter previews in Browser Runtime mode remain unqualified; automated Chromium starts their servers but does not render their preview frames. Svelte and Solid passed the same template run. This does not block the SDK/product beta gate and is reported separately.
+- Verification clarification: the bundled React and Vue IDE starter previews in Browser Runtime mode were manually confirmed to render and respond to starter interactions in a real browser on 2026-12-27. The automated Chromium template-conformance job still reports failures for these cases, so its preview assertion/harness discrepancy remains open; this is not treated as a confirmed product failure. Manual evidence is scoped to the bundled starter fixtures, not arbitrary React/Vue project compatibility.
 
 ## 0.5.5
 

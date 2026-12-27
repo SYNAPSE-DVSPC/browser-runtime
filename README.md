@@ -170,9 +170,11 @@ A capability moves through explicit evidence levels:
 
 The conformance lab records `pass`, `fail`, `blocked` and `not run` independently. A framework logo, starter or successful server boot is not enough to claim full support. We publish limitations and failures alongside successful evidence.
 
-## Known limitation in 0.5.6
+## React and Vue starter verification in 0.5.6
 
-The React and Vue starter previews in the IDE's **Browser Runtime** mode are currently unqualified. In the automated Chromium template run, both development servers start and report port 3000, but their preview frames end at `chrome-error://chromewebdata/` instead of rendering the starter. Svelte and Solid passed in the same run. This is a scoped IDE template-preview limitation; it does not describe a failure of the main application flows or the core SDK checks. React/Vue IDE preview support must not be treated as verified in this release. The failures remain visible in the non-blocking template-conformance job and are tracked for a follow-up fix.
+The bundled React and Vue starter projects in the IDE's **Browser Runtime** mode have been manually verified in a real browser: both render and their starter interactions work. This confirms those first-party starter paths; it is not a claim that arbitrary React/Vue projects, every package, or every Vite configuration is compatible with the constrained worker runtime.
+
+The automated Chromium template-conformance job still reports failures for these two cases (the preview frame is reported as `chrome-error://chromewebdata/` even though the starter paths have been manually confirmed working). Treat this as an unresolved automated-test/harness discrepancy, not as evidence that the React and Vue starter features themselves are broken. The template job remains non-blocking while its browser setup, preview selection and assertions are reconciled with the manually verified workflow.
 
 ## Security model
 
