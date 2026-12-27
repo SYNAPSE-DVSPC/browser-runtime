@@ -339,6 +339,10 @@ class SiteServerTests(unittest.TestCase):
         package = json.loads((ROOT / 'package.json').read_text(encoding='utf-8'))
         self.assertNotIn('site', package['files'])
         self.assertNotIn('index.html', package['files'])
+        public_url = 'https://browser-runtime.udoedimek3.workers.dev'
+        self.assertEqual(package['homepage'], public_url + '/')
+        readme = (ROOT / 'README.md').read_text(encoding='utf-8')
+        self.assertIn(public_url, readme)
         verify = (ROOT / 'scripts' / 'verify-package.mjs').read_text(encoding='utf-8')
         self.assertIn("path.startsWith('site/')", verify)
         self.assertIn("path === 'index.html'", verify)
@@ -359,6 +363,9 @@ class SiteServerTests(unittest.TestCase):
         self.assertIn('Root directory (advanced) | site', guide)
         self.assertIn('Include paths | `site/*`', guide)
         self.assertIn('Build watch paths', guide)
+        self.assertIn(public_url + '/', guide)
+        release = (ROOT / 'docs' / 'public' / 'RELEASING.md').read_text(encoding='utf-8')
+        self.assertIn(public_url + '/', release)
 
     def test_ide_server_routes_the_standalone_public_site_without_shadowing_vivari_assets(self):
         ide = (ROOT / 'ide' / 'serve.py').read_text(encoding='utf-8')

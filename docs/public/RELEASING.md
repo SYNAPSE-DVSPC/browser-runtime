@@ -7,6 +7,7 @@ Browser Runtime is pre-1.0. Version **0.5.6** is the current source release cand
 For the first upload to the organization repository, follow [GitHub setup](../GITHUB-SETUP.md); the intended branch is `main`.
 
 - npm package: `browser-runtime`
+- Public website: https://browser-runtime.udoedimek3.workers.dev/
 - Canonical repository: https://github.com/SYNAPSE-DVSPC/browser-runtime
 - Repository organization: [SYNAPSE-DVSPC](https://github.com/SYNAPSE-DVSPC)
 - Project lead / npm author metadata: [GC (`gc-ed-ship`)](https://github.com/gc-ed-ship)
@@ -52,7 +53,7 @@ GitHub Actions runs the core gate on supported Node LTS versions, the blocking b
 
 ## Independent public website
 
-The marketing website is a standalone static deployment rooted at `site/`. It is not distributed inside the SDK npm tarball and does not share the SDK release cadence. See [the hosting guide](../SITE-HOSTING.md) for the free Cloudflare Pages deployment configuration.
+The live marketing website is [https://browser-runtime.udoedimek3.workers.dev/](https://browser-runtime.udoedimek3.workers.dev/). Its source is a standalone static deployment rooted at `site/`. It is not distributed inside the SDK npm tarball and does not share the SDK release cadence. See [the hosting guide](../SITE-HOSTING.md) for the free Cloudflare Pages deployment configuration.
 
 ## npm publication
 
