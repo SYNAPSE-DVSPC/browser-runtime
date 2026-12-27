@@ -2,7 +2,8 @@
 import { WebSocketServer } from 'ws';
 import { chromium } from 'playwright';
 import { createHash, randomBytes, timingSafeEqual, randomUUID } from 'node:crypto';
-import { createPrivateNetworkEgressProxy } from './egress-proxy.mjs';
+import { lookup } from 'node:dns/promises';
+import { isIP } from 'node:net';
 import { access, chmod, mkdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -11,6 +12,33 @@ const constantTimeEqual = (a, b) => {
   const x = Buffer.from(String(a ?? '')), y = Buffer.from(String(b ?? ''));
   return x.length === y.length && timingSafeEqual(x, y);
 };
+function privateIp(address) {
+  const value = String(address).toLowerCase().split('%')[0];
+  if (isIP(value) === 4) {
+    const n = value.split('.').map(Number), [a, b] = n;
+    return a === 0 || a === 10 || a === 127 || a >= 224 || (a === 169 && b === 254) ||
+      (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) ||
+      (a === 100 && b >= 64 && b <= 127) || (a === 198 && (b === 18 || b === 19)) ||
+      (a === 255 && b === 255);
+  }
+  if (isIP(value) === 6) {
+    // Conservatively reject mapped IPv4, unspecified, loopback, unique-local,
+    // link-local, multicast and documentation-only prefixes.
+    return value === '::' || value === '::1' || value.startsWith('::ffff:') ||
+      /^(fc|fd)/.test(value) || /^fe[89ab]/.test(value) || /^ff/.test(value) ||
+      value.startsWith('2001:db8:');
+  }
+  return true;
+}
+async function privateHost(host) {
+  const normalized = String(host).replace(/^\[|\]$/g, '').toLowerCase();
+  if (isIP(normalized)) return privateIp(normalized);
+  try {
+    const addresses = await lookup(normalized, { all: true, verbatim: true });
+    return addresses.length === 0 || addresses.some(({ address }) => privateIp(address));
+  } catch { return true; }
+}
+
 /**
  * Local development defaults to a generated single-user token and loopback bind.
  * Hosted deployments MUST set production=true, provide per-session authenticate(),
@@ -35,11 +63,12 @@ export async function startBrowserServer({
   maxAuthFailuresPerAddress = 10,
   authFailureWindowMs = 60_000,
 } = {}) {
-  if (egressProxy !== undefined) throw new Error('custom egressProxy is unsupported; Browser Runtime always uses its address-validating proxy');
   if (production) {
     if (typeof authenticate !== 'function') throw new Error('production mode requires an asynchronous per-session authenticate(token, request) function');
+    if (!egressProxy?.server) throw new Error('production mode requires an egressProxy that enforces private-network and metadata-address denial');
     if (!Array.isArray(origins) || origins.length === 0) throw new Error('production mode requires an explicit origin allowlist');
     if (origins.some(origin => typeof origin !== 'string' || !/^https?:\/\//i.test(origin) || new URL(origin).origin !== origin)) throw new Error('production origins must be exact HTTP(S) origins, not paths or wildcards');
+    if (egressProxy.bypass) throw new Error('production egressProxy cannot configure bypass hosts');
     if (allowPrivate) throw new Error('production mode cannot enable allowPrivate');
     if (!['127.0.0.1', '::1', 'localhost'].includes(host)) throw new Error('production mode must bind to loopback behind a TLS-terminating reverse proxy');
   }
@@ -49,13 +78,9 @@ export async function startBrowserServer({
   for (const [name, value] of Object.entries({ maxSessions, maxConnections, authTimeoutMs, maxPendingCommands, maxPagesPerSession, maxAuthFailuresPerAddress, authFailureWindowMs })) {
     if (!Number.isSafeInteger(value) || value <= 0) throw new RangeError(`${name} must be a positive integer`);
   }
-  const networkProxy = await createPrivateNetworkEgressProxy({ allowPrivate });
-  let browser, wss;
+  const browser = await chromium.launch({ proxy: egressProxy });
+  let wss;
   try {
-    browser = await chromium.launch({
-      proxy: { server: networkProxy.url, bypass: '<-loopback>' },
-      args: ['--disable-quic', '--force-webrtc-ip-handling-policy=disable_non_proxied_udp'],
-    });
     wss = new WebSocketServer({
       host, port, maxPayload: 20e6,
       verifyClient: ({ origin }) => !origin || origins.includes(origin),
@@ -63,8 +88,7 @@ export async function startBrowserServer({
     await new Promise((ok, no) => { wss.once('listening', ok); wss.once('error', no); });
   } catch (error) {
     try { wss?.close(); } catch { /* startup cleanup */ }
-    await browser?.close();
-    await networkProxy.close();
+    await browser.close();
     throw error;
   }
   let sessions = 0, connections = 0;
@@ -132,7 +156,7 @@ export async function startBrowserServer({
       ws.once('close', () => { sessions = Math.max(0, sessions - 1); });
       try {
         ws.send(JSON.stringify({ type: 'authenticated' }));
-        void session(ws, browser, { stateDir, identity, maxPendingCommands, maxPagesPerSession })
+        void session(ws, browser, { allowPrivate, stateDir, identity, maxPendingCommands, maxPagesPerSession })
           .catch(() => { if (ws.readyState === 1) ws.close(1011, 'browser session failed'); })
           .finally(() => activeSessionKeys.delete(sessionKey));
       } catch {
@@ -149,13 +173,12 @@ export async function startBrowserServer({
       for (const client of wss.clients) client.close(1001, 'server shutting down');
       await new Promise(resolve => wss.close(resolve));
       await browser.close();
-      await networkProxy.close();
     },
   };
 }
 
 /** One browser context per authenticated identity/session; no cross-session storage file. */
-function session(ws, browser, { stateDir, identity, maxPendingCommands, maxPagesPerSession }) {
+function session(ws, browser, { allowPrivate, stateDir, identity, maxPendingCommands, maxPagesPerSession }) {
   const send = m => ws.readyState === 1 && ws.send(JSON.stringify(m));
   const quiet = p => p?.catch(() => {});
   const pages = new Map(), dialogs = [];
@@ -276,6 +299,14 @@ function session(ws, browser, { stateDir, identity, maxPendingCommands, maxPages
       sessionStatePath = file;
     }
     context = await browser.newContext({ viewport: size, acceptDownloads: true, serviceWorkers: 'block', ...(storageState ? { storageState } : {}) });
+    if (!allowPrivate) await context.route('**/*', async route => {
+      try {
+        const url = new URL(route.request().url());
+        if (!['http:', 'https:'].includes(url.protocol)) return route.continue();
+        if (await privateHost(url.hostname)) return route.abort('blockedbyclient');
+        return route.continue();
+      } catch { return route.abort('blockedbyclient'); }
+    });
     context.on('page', attach);
     await createPage();
   })();
