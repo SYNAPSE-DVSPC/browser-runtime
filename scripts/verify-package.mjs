@@ -47,6 +47,12 @@ try {
   if ([...files].some(path => path.startsWith('node_modules/') || path.startsWith('tests/'))) {
     throw new Error('development-only files leaked into npm tarball');
   }
+  if ([...files].some(path => /(^|\\/)__pycache__\\//i.test(path) || /\\.py[co]$/i.test(path))) {
+    throw new Error('generated Python bytecode or cache files leaked into npm tarball');
+  }
+  if ([...files].some(path => path.startsWith('sdk/'))) {
+    throw new Error('obsolete nested SDK snapshot leaked into npm tarball');
+  }
 
   const tarball = join(temp, file.filename);
   try {
@@ -60,10 +66,10 @@ try {
   runNpm(['install', '--dry-run=false', '--ignore-scripts', '--no-audit', '--no-fund', tarball, 'playwright', 'ws'], { cwd: consumer });
 
   const smoke = `
-    import { BrowserRuntime, VirtualFS, toolset } from 'browser-runtime';
-    import { startBrowserServer } from 'browser-runtime/browser-server';
-    import { connectAgent } from 'browser-runtime/agent-client';
-    import { VivariRuntime } from 'browser-runtime/vivari';
+    import { BrowserRuntime, VirtualFS, toolset } from '@gc_synapse/browser-runtime';
+    import { startBrowserServer } from '@gc_synapse/browser-runtime/browser-server';
+    import { connectAgent } from '@gc_synapse/browser-runtime/agent-client';
+    import { VivariRuntime } from '@gc_synapse/browser-runtime/vivari';
     const fs = new VirtualFS(); fs.mkdir('/workspace'); fs.writeFile('/workspace/ok.txt', 'ok');
     if (fs.readText('/workspace/ok.txt') !== 'ok') throw new Error('VirtualFS smoke failed');
     if (typeof BrowserRuntime.create !== 'function' || typeof VivariRuntime !== 'function' ||
@@ -77,9 +83,9 @@ try {
   run(process.execPath, ['--input-type=module', '-e', smoke], { cwd: consumer });
 
   const typeSource = `
-    import { BrowserRuntime, VirtualFS, type DevRuntime } from 'browser-runtime';
-    import { startBrowserServer, type BrowserServerOptions } from 'browser-runtime/browser-server';
-    import { connectAgent, type AgentBrowserClient } from 'browser-runtime/agent-client';
+    import { BrowserRuntime, VirtualFS, type DevRuntime } from '@gc_synapse/browser-runtime';
+    import { startBrowserServer, type BrowserServerOptions } from '@gc_synapse/browser-runtime/browser-server';
+    import { connectAgent, type AgentBrowserClient } from '@gc_synapse/browser-runtime/agent-client';
     const options: BrowserServerOptions = { production: true, origins: ['https://app.example'] };
     const create = BrowserRuntime.create;
     const fs = new VirtualFS();

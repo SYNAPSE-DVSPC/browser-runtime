@@ -1,0 +1,5 @@
+# Python caches are local development artifacts, not runtime assets.
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/

@@ -1,6 +1,0 @@
-<!doctype html><iframe id="f"></iframe><script type="module">
-import { Vivari } from './node_modules/@vivari/core/dist/index.js';
-const v = window.v = await Vivari.boot();
-window.start = async (cmd, args) => { const p = await v.spawn(cmd, args); const s = { out: '' }; p.output.pipeTo(new WritableStream({ write: c => { s.out += c; } })); s.exit = p.exit; s.p = p; return s; };
-window.ready = 1;
-</script>

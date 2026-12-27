@@ -6,7 +6,7 @@ Browser Runtime is pre-1.0. Version **0.5.6** is the current source release cand
 
 For the first upload to the organization repository, follow [GitHub setup](../GITHUB-SETUP.md); the intended branch is `main`.
 
-- npm package: `browser-runtime`
+- npm package: `@gc_synapse/browser-runtime`
 - Public website: https://browser-runtime.udoedimek3.workers.dev/
 - Canonical repository: https://github.com/SYNAPSE-DVSPC/browser-runtime
 - Repository organization: [SYNAPSE-DVSPC](https://github.com/SYNAPSE-DVSPC)
@@ -16,8 +16,8 @@ For the first upload to the organization repository, follow [GitHub setup](../GI
 
 ## Before release
 
-1. Confirm `npm whoami` is the account authorized to publish `browser-runtime`.
-2. Check whether the exact version already exists: `npm view browser-runtime@0.5.6 version`. If it exists, do not overwrite it; select a new version and update `package.json`, `package-lock.json`, release notes and tag together.
+1. Confirm `npm whoami` is the account authorized to publish `@gc_synapse/browser-runtime`.
+2. Check whether the exact version already exists: `npm view @gc_synapse/browser-runtime@0.5.6 version`. If it exists, do not overwrite it; select a new version and update `package.json`, `package-lock.json`, release notes and tag together.
 3. Confirm package metadata with `npm run check:release`.
 4. Run the mandatory clean-install and release gate below. Do not treat unavailable dependencies, browsers or external services as passing.
 5. Review the separate template-conformance report. Known React/Vue IDE preview failures are documented for 0.5.6 and must not be described as passing.
@@ -63,7 +63,7 @@ After the mandatory release gate passes, the tarball is inspected, the template 
 npm publish --access public --tag beta
 ```
 
-Consumers install this pre-1.0 candidate with `npm install browser-runtime@beta`. Publication is a deliberate maintainer action. No npm token is stored in this repository, and the CI workflow does not publish automatically. Confirm the npm package namespace, ownership and version availability before publication.
+Consumers install this pre-1.0 candidate with `npm install @gc_synapse/browser-runtime@beta`. Publication is a deliberate maintainer action. No npm token is stored in this repository, and the CI workflow does not publish automatically. Confirm the npm package namespace, ownership and version availability before publication.
 
 ## GitHub release
 

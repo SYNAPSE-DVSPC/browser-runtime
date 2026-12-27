@@ -339,6 +339,7 @@ class SiteServerTests(unittest.TestCase):
         package = json.loads((ROOT / 'package.json').read_text(encoding='utf-8'))
         self.assertNotIn('site', package['files'])
         self.assertNotIn('index.html', package['files'])
+        self.assertEqual(package['name'], '@gc_synapse/browser-runtime')
         public_url = 'https://browser-runtime.udoedimek3.workers.dev'
         self.assertEqual(package['homepage'], public_url + '/')
         release_check = (ROOT / 'scripts' / 'check-release.mjs').read_text(encoding='utf-8')
@@ -348,6 +349,8 @@ class SiteServerTests(unittest.TestCase):
         verify = (ROOT / 'scripts' / 'verify-package.mjs').read_text(encoding='utf-8')
         self.assertIn("path.startsWith('site/')", verify)
         self.assertIn("path === 'index.html'", verify)
+        self.assertIn("__pycache__", verify)
+        self.assertIn("generated Python bytecode", verify)
         for filename in ('index.html', 'product.html', 'journey.html', 'team.html', 'security.html', 'docs.html', '404.html'):
             content = (ROOT / 'site' / filename).read_text(encoding='utf-8')
             self.assertNotIn('/site/', content, filename)
@@ -357,8 +360,8 @@ class SiteServerTests(unittest.TestCase):
             content = (ROOT / 'site' / filename).read_text(encoding='utf-8')
             self.assertNotIn('https://github.com/SYNAPSE-DVSPC/browser-runtime', content, filename)
         docs_page = (ROOT / 'site' / 'docs.html').read_text(encoding='utf-8')
-        self.assertIn('https://unpkg.com/browser-runtime@0.5.6/docs/public/', docs_page)
-        self.assertIn('https://www.npmjs.com/package/browser-runtime', docs_page)
+        self.assertIn('https://unpkg.com/@gc_synapse/browser-runtime@0.5.6/docs/public/', docs_page)
+        self.assertIn('https://www.npmjs.com/package/@gc_synapse%2Fbrowser-runtime', docs_page)
         headers = (ROOT / 'site' / '_headers').read_text(encoding='utf-8')
         self.assertIn('Content-Security-Policy:', headers)
         guide = (ROOT / 'docs' / 'SITE-HOSTING.md').read_text(encoding='utf-8')

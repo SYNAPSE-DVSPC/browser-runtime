@@ -29,7 +29,7 @@ By default, Cloudflare Pages starts a build for any repository change. After cre
 
 This makes the marketing-site project rebuild only when files under `site/` change. SDK-only changes elsewhere in the repository will not trigger a public website deployment.
 
-The documentation cards use version-pinned UNPKG URLs for files under docs/public/. Those links become live after browser-runtime@0.5.6 is published to npm. Deploy the marketing site after npm publication, or update the URL version to an already-published package version before deploying.
+The documentation cards use version-pinned UNPKG URLs for files under docs/public/. Those links become live after @gc_synapse/browser-runtime@0.5.6 is published to npm. Deploy the marketing site after npm publication, or update the URL version to an already-published package version before deploying.
 
 ### Setup
 
@@ -44,10 +44,10 @@ The site/_headers file carries the public website's security and cache headers. 
 ## Separation boundary
 
 - The website lives in site/ and is deployed independently.
-- The website is deliberately excluded from the browser-runtime npm tarball.
+- The website is deliberately excluded from the @gc_synapse/browser-runtime npm tarball.
 - The SDK CI package verifier rejects any accidental inclusion of site/ or the old root index.html.
 - The local development launcher still serves the public website from the source checkout and serves the Playground separately at /playground/.
-- The hosted Playground is not part of this website deployment yet. Current calls to action lead to the public npm package instead of linking visitors to private repository source. When the Playground receives its own deployment, update the CTA targets to that public URL.
+- The hosted Playground is not part of this website deployment yet. Current calls to action lead to the public scoped npm package instead of linking visitors to private repository source. When the Playground receives its own deployment, update the CTA targets to that public URL.
 - The npm package homepage metadata now points to the live public website at https://browser-runtime.udoedimek3.workers.dev/. If the deployment URL or custom domain changes, update package.json, README.md, this guide and the canonical/og:url values in the site pages together.
 
 ## References

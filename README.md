@@ -30,7 +30,7 @@ The [public website](https://browser-runtime.udoedimek3.workers.dev/) is a stand
 Install the SDK after its public npm release:
 
 ```sh
-npm install browser-runtime@beta
+npm install @gc_synapse/browser-runtime@beta
 ```
 
 For source development before publication, clone [the SYNAPSE-DVSPC repository](https://github.com/SYNAPSE-DVSPC/browser-runtime) and follow the contributor setup below.
@@ -38,7 +38,7 @@ For source development before publication, clone [the SYNAPSE-DVSPC repository](
 Create a browser runtime:
 
 ```ts
-import { BrowserRuntime } from 'browser-runtime';
+import { BrowserRuntime } from '@gc_synapse/browser-runtime';
 
 const runtime = await BrowserRuntime.create({ workspaceId: 'demo-workspace' });
 runtime.fs.writeFile('/workspace/hello.js', "console.log('hello from Browser Runtime')");
@@ -125,7 +125,7 @@ The runtime interfaces are exported separately (`ProcessRuntime`, `PortPreviewRu
 Use `detectProject()` to inspect the active workspace without executing the project:
 
 ```ts
-import { BrowserRuntime, detectProject } from 'browser-runtime';
+import { BrowserRuntime, detectProject } from '@gc_synapse/browser-runtime';
 
 const runtime = await BrowserRuntime.create({ workspaceId: 'inspection-demo' });
 runtime.fs.writeFile('/workspace/package.json', JSON.stringify({
