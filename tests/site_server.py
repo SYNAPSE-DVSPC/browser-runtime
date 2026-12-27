@@ -341,6 +341,8 @@ class SiteServerTests(unittest.TestCase):
         self.assertNotIn('index.html', package['files'])
         public_url = 'https://browser-runtime.udoedimek3.workers.dev'
         self.assertEqual(package['homepage'], public_url + '/')
+        release_check = (ROOT / 'scripts' / 'check-release.mjs').read_text(encoding='utf-8')
+        self.assertIn("const expectedHomepage = '" + public_url + "/'", release_check)
         readme = (ROOT / 'README.md').read_text(encoding='utf-8')
         self.assertIn(public_url, readme)
         verify = (ROOT / 'scripts' / 'verify-package.mjs').read_text(encoding='utf-8')
