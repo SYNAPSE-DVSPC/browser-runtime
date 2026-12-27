@@ -319,6 +319,7 @@ class SiteServerTests(unittest.TestCase):
         preview_worker = (ROOT / 'ide' / 'browser-runtime-preview-sw.js').read_text(encoding='utf-8')
         self.assertIn("typeof data.requestId !== 'string'", ide_main)
         self.assertIn("type: 'browser-runtime-preview-response'", ide_main)
+        self.assertIn("headers.set('cross-origin-embedder-policy', 'credentialless')", preview_worker)
         self.assertIn("headers.set('cross-origin-resource-policy', 'cross-origin')", preview_worker)
         self.assertNotIn('event.ports?.[0]', ide_main)
 
