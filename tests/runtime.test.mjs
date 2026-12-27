@@ -111,6 +111,28 @@ test('pending fetch and response-body reads keep the worker process alive', asyn
   }
 });
 
+
+test('streamed fetch bodies keep worker execution alive through stream closure', async () => {
+  const server = createServer((_request, response) => {
+    response.writeHead(200, { 'Content-Type': 'text/plain' });
+    response.flushHeaders();
+    setTimeout(() => { response.write('stream '); setTimeout(() => response.end('complete'), 250); }, 250);
+  });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  const address = server.address();
+  const r = await make();
+  try {
+    const code = "(async () => { const response = await fetch('http://127.0.0.1:" + address.port + "/stream'); const reader = response.body.getReader(); let body = ''; for (;;) { const part = await reader.read(); if (part.done) break; body += new TextDecoder().decode(part.value); } console.log(body); })()";
+    r.fs.writeFile('/workspace/stream.js', code);
+    const result = await r.exec('node', ['stream.js'], { timeoutMs: 1800 }).wait();
+    assert.equal(result.status, 'completed', result.stderr);
+    assert.equal(result.stdout, 'stream complete\n');
+  } finally {
+    await r.dispose();
+    await new Promise(resolve => server.close(resolve));
+  }
+});
+
 test('worker filesystem preserves binary writes and Node path join/dirname behavior', async () => {
   const r = await make();
   try {
@@ -138,36 +160,42 @@ test('HTTP preview request forwards method, headers and request body', async () 
   }
 });
 
-test('runtime lockfile rejects lookalike registry hosts before downloading code', async () => {
-  const urls = [];
+test('runtime lockfile rejects registry-origin and package-path spoofing', async () => {
   const registryTarball = 'https://registry.npmjs.org/left-pad/-/left-pad-1.3.0.tgz';
-  const r = await BrowserRuntime.create({
-    engine: new WorkerJsEngine(factory),
-    fetch: async url => {
-      urls.push(String(url));
-      if (String(url) === 'https://registry.npmjs.org/left-pad') {
-        return new Response(JSON.stringify({
-          'dist-tags': { latest: '1.3.0' },
-          versions: { '1.3.0': { dist: { tarball: registryTarball, integrity: 'sha512-YQ==' }, dependencies: {} } },
-        }), { status: 200, headers: { 'Content-Type': 'application/json' } });
-      }
-      return new Response('stop after URL validation', { status: 503 });
-    },
-  });
-  r.fs.writeFile('/workspace/package.json', JSON.stringify({ dependencies: { 'left-pad': '1.3.0' } }));
-  r.fs.writeFile('/workspace/runtime-lock.json', JSON.stringify({
-    '/workspace/node_modules/left-pad': {
-      version: '1.3.0',
-      dist: { tarball: 'https://registry.npmjs.org.evil.example/left-pad/-/left-pad-1.3.0.tgz', integrity: 'sha512-YQ==' },
-      dependencies: {},
-    },
-  }));
-  try {
-    const result = await r.exec('npm', ['install']).wait();
-    assert.equal(result.status, 'failed');
-    assert.deepEqual(urls, ['https://registry.npmjs.org/left-pad', registryTarball]);
-    assert.equal(urls.some(url => url.includes('registry.npmjs.org.evil.example')), false);
-  } finally { await r.dispose(); }
+  const invalidTarballs = [
+    'https://registry.npmjs.org.evil.example/left-pad/-/left-pad-1.3.0.tgz',
+    'https://registry.npmjs.org/other-package/-/other-package-1.3.0.tgz',
+  ];
+  for (const invalidTarball of invalidTarballs) {
+    const urls = [];
+    const r = await BrowserRuntime.create({
+      engine: new WorkerJsEngine(factory),
+      fetch: async url => {
+        urls.push(String(url));
+        if (String(url) === 'https://registry.npmjs.org/left-pad') {
+          return new Response(JSON.stringify({
+            'dist-tags': { latest: '1.3.0' },
+            versions: { '1.3.0': { dist: { tarball: registryTarball, integrity: 'sha512-YQ==' }, dependencies: {} } },
+          }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+        }
+        return new Response('stop after URL validation', { status: 503 });
+      },
+    });
+    r.fs.writeFile('/workspace/package.json', JSON.stringify({ dependencies: { 'left-pad': '1.3.0' } }));
+    r.fs.writeFile('/workspace/runtime-lock.json', JSON.stringify({
+      '/workspace/node_modules/left-pad': {
+        version: '1.3.0',
+        dist: { tarball: invalidTarball, integrity: 'sha512-YQ==' },
+        dependencies: {},
+      },
+    }));
+    try {
+      const result = await r.exec('npm', ['install']).wait();
+      assert.equal(result.status, 'failed');
+      assert.deepEqual(urls, ['https://registry.npmjs.org/left-pad', registryTarball]);
+      assert.equal(urls.includes(invalidTarball), false);
+    } finally { await r.dispose(); }
+  }
 });
 
 test('real npm install, npm start, server request', async () => {

@@ -3,7 +3,7 @@ const parse = (v: string) => v.split(/[-+]/)[0]!.split('.').map(n => /^\d+$/.tes
 const cmp = (a: number[], b: number[]) => a[0]! - b[0]! || a[1]! - b[1]! || a[2]! - b[2]!;
 function trustedTarball(urlValue: unknown, registry: string, name: string, version: string): boolean {
   try {
-    if (typeof urlValue !== 'string') return false;
+    if (typeof urlValue !== 'string' || typeof name !== 'string' || typeof version !== 'string' || !version) return false;
     const base = new URL(registry.endsWith('/') ? registry : registry + '/');
     const candidate = new URL(urlValue);
     const leaf = name.split('/').at(-1)!;

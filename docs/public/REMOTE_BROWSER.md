@@ -4,10 +4,9 @@ The remote browser runs Chromium on a Node.js host and exposes control over an a
 
 ## Local development
 
-Install the optional peers and Chromium:
+Use the optional packages installed by default with the SDK and install Chromium:
 
 ```sh
-npm install playwright ws
 npx playwright install chromium
 npm run browser
 ```
@@ -63,7 +62,7 @@ The old shared `stateFile` option is rejected because it could share login state
 
 - This server is not a complete remote desktop product.
 - No audio, camera/microphone, extensions or WebAuthn/passkey support is promised.
-- Browser-level request interception is not the network security boundary. Enforce a host/container egress policy as well; this package does not provide OS-level network isolation.
+- The package-managed proxy is not a substitute for host/container network isolation; enforce direct-egress restrictions outside the package.
 - This package does not itself provide container CPU/memory/process enforcement.
 - Treat page content, logs, screenshots and browser evaluations as untrusted data for any connected agent.
 

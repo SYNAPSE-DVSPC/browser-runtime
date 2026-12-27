@@ -294,6 +294,55 @@ function workerMain(port: any): void {
           catch (error) { release(); throw error; }
         };
       }
+      const streamPrototype = g.ReadableStream?.prototype;
+      const nativeGetReader = streamPrototype?.getReader;
+      if (typeof nativeGetReader === 'function') {
+        streamPrototype.getReader = function (...args: any[]) {
+          const reader = nativeGetReader.apply(this, args);
+          pendingIO++;
+          let settled = false;
+          const release = () => {
+            if (settled) return;
+            settled = true;
+            pendingIO--;
+            check();
+          };
+          Promise.resolve(reader.closed).then(release, release);
+          return new Proxy(reader, {
+            get(target, property) {
+              if (property === 'read') return (...readArgs: any[]) => Promise.resolve(target.read(...readArgs)).then((result: any) => { if (result.done) release(); return result; }, (error: any) => { release(); throw error; });
+              if (property === 'cancel') return (...cancelArgs: any[]) => Promise.resolve(target.cancel(...cancelArgs)).finally(release);
+              const value = Reflect.get(target, property, target);
+              return typeof value === 'function' ? value.bind(target) : value;
+            },
+          });
+        };
+      }
+      const nativeAsyncIterator = streamPrototype?.[Symbol.asyncIterator];
+      if (typeof nativeAsyncIterator === 'function') {
+        streamPrototype[Symbol.asyncIterator] = function (...args: any[]) {
+          const iterator = nativeAsyncIterator.apply(this, args);
+          pendingIO++;
+          let settled = false;
+          const release = () => {
+            if (settled) return;
+            settled = true;
+            pendingIO--;
+            check();
+          };
+          return new Proxy(iterator, {
+            get(target, property) {
+              if (property === 'next') return (...nextArgs: any[]) => Promise.resolve(target.next(...nextArgs)).then((result: any) => { if (result.done) release(); return result; }, (error: any) => { release(); throw error; });
+              if (property === 'return' || property === 'throw') {
+                const method = target[property];
+                if (typeof method === 'function') return (...methodArgs: any[]) => Promise.resolve(method.apply(target, methodArgs)).finally(release);
+              }
+              const value = Reflect.get(target, property, target);
+              return typeof value === 'function' ? value.bind(target) : value;
+            },
+          });
+        };
+      }
       load(job.entry);
       check();
     } catch (e) { fail(e); }
