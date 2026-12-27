@@ -18,29 +18,96 @@
     return;
   }
   const announce = (type, extra = {}, transfer = []) => parent.postMessage({ type, session, ...extra }, parentOrigin, transfer);
-  const timeout = ms => new Promise((_, reject) => setTimeout(() => reject(new Error('Service Worker control timed out')), ms));
+  const requestControllerClaim = registration => new Promise((resolve, reject) => {
+    const worker = registration?.active;
+    if (!worker) {
+      const states = ['installing', 'waiting', 'active'].map(key => `${key}=${registration?.[key]?.state || 'none'}`).join(', ');
+      reject(new Error(`Preview Service Worker has no active worker (${states})`));
+      return;
+    }
+    const channel = new MessageChannel();
+    const timer = setTimeout(() => {
+      channel.port1.close();
+      reject(new Error('Preview Service Worker did not acknowledge the controller-claim request within 5 seconds'));
+    }, 5000);
+    channel.port1.onmessage = event => {
+      clearTimeout(timer);
+      const result = event.data;
+      channel.port1.close();
+      if (result?.type !== 'browser-runtime-clients-claimed' || result.session !== session || result.ok !== true) {
+        reject(new Error(result?.message || 'Preview Service Worker could not claim the setup frame'));
+        return;
+      }
+      resolve();
+    };
+    channel.port1.start();
+    worker.postMessage({ type: 'browser-runtime-claim-clients', session }, [channel.port2]);
+  });
+  const waitForController = (timeoutMs = 15000) => new Promise((resolve, reject) => {
+    if (navigator.serviceWorker.controller) return resolve();
+    let settled = false;
+    const cleanup = () => {
+      clearInterval(retry);
+      clearTimeout(timeout);
+      navigator.serviceWorker.removeEventListener('controllerchange', check);
+    };
+    const finish = error => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      error ? reject(error) : resolve();
+    };
+    const check = () => {
+      if (navigator.serviceWorker.controller) finish();
+    };
+    // Register the event listener before checking the current state, and poll as a
+    // fallback. Some engines can dispatch controllerchange while ready() resolves.
+    navigator.serviceWorker.addEventListener('controllerchange', check);
+    const retry = setInterval(check, 50);
+    const timeout = setTimeout(() => finish(new Error('Preview Service Worker did not take control within 15 seconds')), timeoutMs);
+    check();
+  });
   (async () => {
     try {
       if (!('serviceWorker' in navigator)) throw new Error('Service Workers are unavailable in this browser context');
-      await navigator.serviceWorker.register('/browser-runtime-preview-sw.js', { scope: '/' });
+      const registration = await navigator.serviceWorker.register('/browser-runtime-preview-sw.js', { scope: '/' });
       await navigator.serviceWorker.ready;
-      if (!navigator.serviceWorker.controller) {
-        await Promise.race([
-          new Promise(resolve => navigator.serviceWorker.addEventListener('controllerchange', resolve, { once: true })),
-          timeout(8000),
-        ]);
-      }
-      if (!navigator.serviceWorker.controller) throw new Error('Preview Service Worker did not take control');
+      // A previously activated registration may survive a Playground navigation.
+      // In Firefox, a newly-created cross-origin setup iframe can remain uncontrolled
+      // even though registration.ready resolves. Ask the active worker to claim clients
+      // again, then wait for the controllerchange signal before announcing readiness.
+      if (!navigator.serviceWorker.controller) await requestControllerClaim(registration);
+      await waitForController();
+      if (!navigator.serviceWorker.controller) throw new Error('Preview Service Worker readiness completed without an active controller');
+      const pending = new Map();
+      addEventListener('message', event => {
+        if (event.source !== parent || event.origin !== parentOrigin) return;
+        const data = event.data;
+        if (data?.type !== 'browser-runtime-preview-response' || data.session !== session || typeof data.requestId !== 'string') return;
+        const request = pending.get(data.requestId);
+        if (!request) return;
+        pending.delete(data.requestId);
+        clearTimeout(request.timer);
+        try { request.port.postMessage(data.response); } finally { request.port.close(); }
+      });
       navigator.serviceWorker.addEventListener('message', event => {
         const data = event.data;
         const port = event.ports?.[0];
-        if (!port || data?.type !== 'browser-runtime-proxy' || data.session !== session) return;
+        if (!port || data?.type !== 'browser-runtime-proxy' || data.session !== session || typeof data.requestId !== 'string') {
+          port?.close();
+          return;
+        }
+        const timer = setTimeout(() => {
+          pending.delete(data.requestId);
+          try { port.postMessage({ status: 504, headers: { 'content-type': 'text/plain; charset=utf-8' }, body: 'Preview host response timed out.' }); } finally { port.close(); }
+        }, 32_000);
+        pending.set(data.requestId, { port, timer });
         announce('browser-runtime-preview-request', {
           requestId: data.requestId,
           port: data.port,
           path: data.path,
           method: data.method,
-        }, [port]);
+        });
       });
       announce('browser-runtime-preview-ready');
     } catch (error) {

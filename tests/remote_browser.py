@@ -1,5 +1,5 @@
 # Drives the remoteBrowser() component against a local login site. Needs `npm run build`.
-import http.server, os, subprocess, sys, threading
+import http.server, os, re, queue, subprocess, sys, threading
 from playwright.sync_api import sync_playwright
 CSS = '<style>input,button,a{position:absolute;left:20px;width:200px;height:30px}</style>'
 PAGES = {
@@ -23,11 +23,43 @@ class H(http.server.SimpleHTTPRequestHandler):
 site = http.server.ThreadingHTTPServer(('127.0.0.1', 0), H); threading.Thread(target=site.serve_forever, daemon=True).start()
 base = f'http://127.0.0.1:{site.server_port}'
 def start(**extra):
-    p = subprocess.Popen(['node', 'server/browser-server.mjs'], stdout=subprocess.PIPE, text=True, env={**os.environ, 'BROWSER_PORT': '0', 'BROWSER_TOKEN': 't', 'BROWSER_ORIGINS': base, **extra})
-    return p, p.stdout.readline().split()[0]
+    p = subprocess.Popen(
+        ['node', 'server/browser-server.mjs'],
+        stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+        encoding='utf-8', errors='replace', bufsize=1,
+        env={**os.environ, 'BROWSER_PORT': '0', 'BROWSER_TOKEN': 't', 'BROWSER_ORIGINS': base, **extra},
+    )
+    startup = queue.Queue(maxsize=1)
+    def read_startup_line():
+        startup.put(p.stdout.readline() if p.stdout else '')
+    threading.Thread(target=read_startup_line, daemon=True).start()
+    try:
+        line = startup.get(timeout=45).strip()
+    except queue.Empty:
+        code = p.poll()
+        if code is None:
+            p.kill()
+        p.wait(timeout=5)
+        raise RuntimeError(f'Remote Browser service did not report readiness within 45 seconds (exit {code})')
+    match = re.search(r'Remote Browser service listening on 127\.0\.0\.1:(\d+)', line)
+    if not match:
+        code = p.poll()
+        if code is None:
+            p.kill()
+        p.wait(timeout=5)
+        raise RuntimeError(f'Remote Browser service failed to report its WebSocket endpoint (exit {code}): {line or "no startup output"}')
+    port = int(match.group(1))
+    if not 1 <= port <= 65535:
+        if p.poll() is None:
+            p.kill()
+        p.wait(timeout=5)
+        raise RuntimeError(f'Remote Browser service reported an invalid port: {port}')
+    return p, f'ws://127.0.0.1:{port}'
 open_js = "async([url,token])=>{const{remoteBrowser}=await import('/dist/browser.js');window.rb=remoteBrowser(document.querySelector('#b'),{url,token})}"
-servers = [start(BROWSER_ALLOW_PRIVATE='1'), start()]
+servers = []
 try:
+    servers.append(start(BROWSER_ALLOW_PRIVATE='1'))
+    servers.append(start())
     with sync_playwright() as p:
         pg = p.chromium.launch().new_page(); pg.on('dialog', lambda d: d.accept())
         tab = lambda name: pg.locator('.rb-tabs button', has_text=name).wait_for(timeout=20000)
@@ -44,4 +76,11 @@ try:
         bar.fill(base + '/'); bar.press('Enter'); pg.wait_for_function("document.querySelector('input').value.includes('BLOCKED_BY_CLIENT')"); print('private network blocked PASS')
         pg.evaluate(open_js, [servers[0][1], 'wrong']); pg.wait_for_function("document.querySelector('input').value.includes('authentication failed')"); print('bad token rejected PASS')
 finally:
-    for s, _ in servers: s.kill()
+    for process, _ in servers:
+        if process.poll() is None:
+            process.terminate()
+            try: process.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                process.kill(); process.wait(timeout=5)
+    site.shutdown()
+    site.server_close()

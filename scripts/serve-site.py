@@ -74,7 +74,8 @@ class SiteHandler(NoDirectoryListing, http.server.SimpleHTTPRequestHandler):
         route = urlsplit(self.path).path
         self.send_header('X-Content-Type-Options', 'nosniff')
         self.send_header('Referrer-Policy', 'strict-origin-when-cross-origin')
-        self.send_header('Content-Security-Policy', "default-src 'self'; script-src 'self' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; worker-src 'self' blob: data:; frame-src http://localhost:* http://127.0.0.1:*")
+        connect_sources = "'self' https://registry.npmjs.org" if route in ('/playground', '/playground/') else "'self'"
+        self.send_header('Content-Security-Policy', f"default-src 'self'; script-src 'self' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src {connect_sources}; worker-src 'self' blob: data:; frame-src http://localhost:* http://127.0.0.1:*")
         if route == '/' or route.endswith('.html'):
             self.send_header('Cache-Control', 'no-cache')
         elif route.startswith('/site/assets/'):
@@ -145,7 +146,7 @@ class PreviewHandler(NoDirectoryListing, http.server.SimpleHTTPRequestHandler):
                 for parent_port in (PORT, IDE_PORT)
                 for hostname in ('localhost', '127.0.0.1')
             )
-            self.send_header('Content-Security-Policy', f"default-src 'none'; script-src 'sha256-RqOJSv4098YcTxgdMqEDN3KQEX3jom1aPoNW6qJWnWU='; worker-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'; frame-ancestors 'self' {parent_origins}")
+            self.send_header('Content-Security-Policy', f"default-src 'none'; script-src 'sha256-wdh0bDpDtFzY7yEEr8olbXp6Y2uLe3SjpJut4knjrRc='; worker-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'; frame-ancestors 'self' {parent_origins}")
         else:
             self.send_header('Content-Security-Policy', "default-src 'none'; script-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'")
         if route in ['/__browser-runtime-setup.html', '/browser-runtime-preview-sw.js']:

@@ -18,6 +18,13 @@ export async function connectAgent(url, token, { commandTimeoutMs = 30_000, time
   ws.on('message', raw => {
     let message; try { message = JSON.parse(raw.toString()); } catch { return; }
     if (message.type === 'authenticated') { authenticated = true; return; }
+    // The server uses uncorrelated protocol errors for malformed messages and
+    // session-level failures. Do not leave command promises pending until their
+    // timers expire when one of those errors is received.
+    if (message.type === 'error') {
+      rejectAll(new Error(typeof message.message === 'string' ? message.message : 'remote browser protocol error'));
+      return;
+    }
     if (message.type !== 'result') return;
     const item = pending.get(message.id); if (!item) return;
     clearTimeout(item.timer); pending.delete(message.id);
@@ -47,7 +54,9 @@ export async function connectAgent(url, token, { commandTimeoutMs = 30_000, time
       const requestId = ++id;
       const timer = setTimeout(() => { pending.delete(requestId); reject(new Error(`remote browser command ${cmd} timed out`)); }, commandTimeoutMs);
       pending.set(requestId, { resolve, reject, timer });
-      try { ws.send(JSON.stringify({ type: 'devtools', id: requestId, cmd, args }), error => {
+      // The Browser service validates args as an object even for commands
+      // that take no parameters (snapshot, screenshot, logs, etc.).
+      try { ws.send(JSON.stringify({ type: 'devtools', id: requestId, cmd, args: args ?? {} }), error => {
         if (error) { clearTimeout(timer); pending.delete(requestId); reject(error); }
       }); } catch (error) { clearTimeout(timer); pending.delete(requestId); reject(error); }
     });

@@ -339,12 +339,19 @@ def server(port, preview_port=None, host=None):
     preview = http.server.ThreadingHTTPServer((host, preview_port), H)
     main.preview, preview.preview, main.preview_port = False, True, preview.server_port
     main.preview_server = preview
+    # Preview requests serve files directly from the workspace (including the
+    # Vivari Service Worker). Track the accept-loop thread and join active
+    # request handlers on shutdown so Windows can release those files before
+    # temporary workspaces are removed or the IDE restarts.
+    preview.daemon_threads = False
+    preview.block_on_close = True
+    main.preview_thread = threading.Thread(target=preview.serve_forever, daemon=True)
     main.uploads = UploadBroker()
     if not resolve_preview_service_worker():
         print('[Vivari] WARNING: preview service worker not found. Run scripts/setup-vivari.sh before opening a project preview.', flush=True)
     else:
         print(f'[Vivari] Preview service worker: {os.path.relpath(resolve_preview_service_worker(), ROOT)}', flush=True)
-    threading.Thread(target=preview.serve_forever, daemon=True).start()
+    main.preview_thread.start()
     return main
 
 

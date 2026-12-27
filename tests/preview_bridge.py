@@ -5,6 +5,25 @@ sys.path.insert(0, os.path.join(ROOT, 'ide'))
 import serve as ide_serve
 from serve import server
 
+
+
+def stop_test_servers(main, main_thread=None):
+    # Stop both origins and join their threads before temporary paths vanish.
+    preview = main.preview_server
+    try:
+        main.shutdown()
+    finally:
+        main.server_close()
+        preview.shutdown()
+        preview.server_close()
+        preview_thread = getattr(main, 'preview_thread', None)
+        for thread in (main_thread, preview_thread):
+            if thread is not None and thread.is_alive():
+                thread.join(timeout=5)
+        if preview_thread is not None and preview_thread.is_alive():
+            raise AssertionError('preview server thread did not stop before workspace cleanup')
+
+
 class PreviewBridgeRouteTests(unittest.TestCase):
     def test_preview_origin_serves_service_worker_from_canonical_vivari_root(self):
         with tempfile.TemporaryDirectory() as temp:
@@ -31,11 +50,7 @@ class PreviewBridgeRouteTests(unittest.TestCase):
                     self.assertIn('javascript', response.getheader('Content-Type'))
                     conn.close()
                 finally:
-                    main.shutdown()
-                    main.server_close()
-                    main.preview_server.shutdown()
-                    main.preview_server.server_close()
-                    thread.join(timeout=2)
+                    stop_test_servers(main, thread)
 
     def test_preview_origin_explains_missing_service_worker(self):
         with tempfile.TemporaryDirectory() as temp:
@@ -53,11 +68,7 @@ class PreviewBridgeRouteTests(unittest.TestCase):
                     self.assertIn('scripts/setup-vivari.sh', body)
                     conn.close()
                 finally:
-                    main.shutdown()
-                    main.server_close()
-                    main.preview_server.shutdown()
-                    main.preview_server.server_close()
-                    thread.join(timeout=2)
+                    stop_test_servers(main, thread)
 
     def test_preview_origin_serves_first_party_browser_runtime_setup_and_worker(self):
         main = server(0, preview_port=0)
@@ -83,11 +94,7 @@ class PreviewBridgeRouteTests(unittest.TestCase):
             self.assertIn('javascript', response.getheader('Content-Type'))
             worker.close()
         finally:
-            main.shutdown()
-            main.server_close()
-            main.preview_server.shutdown()
-            main.preview_server.server_close()
-            thread.join(timeout=2)
+            stop_test_servers(main, thread)
 
     def test_preview_origin_serves_fail_closed_bridge(self):
         main = server(0, preview_port=0)
@@ -113,11 +120,7 @@ class PreviewBridgeRouteTests(unittest.TestCase):
             self.assertIn('Service Worker', diagnostic)
             fallback.close()
         finally:
-            main.shutdown()
-            main.server_close()
-            main.preview_server.shutdown()
-            main.preview_server.server_close()
-            thread.join(timeout=2)
+            stop_test_servers(main, thread)
 
 if __name__ == '__main__':
     unittest.main()

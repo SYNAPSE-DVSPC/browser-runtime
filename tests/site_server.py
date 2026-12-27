@@ -92,6 +92,99 @@ class SiteServerTests(unittest.TestCase):
                 self.assertEqual(status, 200)
                 self.assertIn(expected, body)
 
+    def test_node_and_python_playwright_versions_are_pinned_together(self):
+        package = json.loads((ROOT / 'package.json').read_text(encoding='utf-8'))
+        lock = json.loads((ROOT / 'package-lock.json').read_text(encoding='utf-8'))
+        requirements = (ROOT / 'requirements-test.txt').read_text(encoding='utf-8').splitlines()
+        python_pin = next(line.split('==', 1)[1] for line in requirements if line.startswith('playwright=='))
+        self.assertEqual(package['devDependencies']['playwright'], python_pin)
+        self.assertEqual(lock['packages']['']['devDependencies']['playwright'], python_pin)
+        self.assertEqual(lock['packages']['node_modules/playwright']['version'], python_pin)
+        self.assertEqual(lock['packages']['node_modules/playwright-core']['version'], python_pin)
+
+    def test_devtools_harness_uses_an_ephemeral_remote_browser_endpoint(self):
+        harness = (ROOT / 'tests' / 'devtools.py').read_text(encoding='utf-8')
+        self.assertIn("'BROWSER_PORT': '0'", harness)
+        self.assertIn("'BROWSER_ALLOW_PRIVATE': '1'", harness)
+        self.assertIn("connectAgent(process.argv[2], 't')", harness)
+        self.assertIn("['node', '-e', AGENT, url, browser_ws]", harness)
+        self.assertIn("return process, f'ws://127.0.0.1:{port}'", harness)
+        self.assertNotIn('ws://localhost:8090', harness)
+
+    def test_devtools_file_picker_waits_for_upload_completion_and_reports_errors(self):
+        harness = (ROOT / 'tests' / 'devtools.py').read_text(encoding='utf-8')
+        self.assertIn("startsWith('Upload complete')", harness)
+        self.assertIn("textContent === 'Upload failed'", harness)
+        self.assertIn("agent.call('logs',{source:'upload',limit:20})", harness)
+        self.assertIn("rt.readText('manual-upload.txt')", harness)
+
+    def test_remote_browser_harness_parses_the_published_websocket_endpoint(self):
+        harness = (ROOT / 'tests' / 'remote_browser.py').read_text(encoding='utf-8')
+        self.assertIn("Remote Browser service listening on 127\\.0\\.0\\.1:(\\d+)", harness)
+        self.assertIn("return p, f'ws://127.0.0.1:{port}'", harness)
+        self.assertNotIn('p.stdout.readline().split()[0]', harness)
+        self.assertIn('startup.get(timeout=45)', harness)
+        self.assertIn('stderr=subprocess.STDOUT', harness)
+
+    def test_remote_browser_harness_validates_startup_port_and_cleans_up(self):
+        harness = (ROOT / 'tests' / 'remote_browser.py').read_text(encoding='utf-8')
+        self.assertIn('if not 1 <= port <= 65535:', harness)
+        self.assertIn('site.server_close()', harness)
+        self.assertIn('process.wait(timeout=5)', harness)
+
+    def test_python_server_checks_remote_browser_startup_before_testing_the_web_button(self):
+        harness = (ROOT / 'tests' / 'python_server.py').read_text(encoding='utf-8')
+        self.assertIn("browser_startup.startswith('Remote Browser service listening on ')", harness)
+        self.assertIn('Remote Browser service did not report readiness within 45 seconds', harness)
+        self.assertIn("os.environ['BROWSER_PORT'] = str(browser_port)", harness)
+
+    def test_python_server_navigates_remote_browser_before_waiting_for_screencast(self):
+        harness = (ROOT / 'tests' / 'python_server.py').read_text(encoding='utf-8')
+        self.assertIn("'BROWSER_ALLOW_PRIVATE': '1'", harness)
+        self.assertIn("address.fill(base + '/site/product.html')", harness)
+        self.assertIn("address.press('Enter')", harness)
+        self.assertIn("canvas.width > 300", harness)
+        self.assertIn('Browser service output:', harness)
+
+    def test_python_server_configures_remote_browser_token_for_ide_parent(self):
+        harness = (ROOT / 'tests' / 'python_server.py').read_text(encoding='utf-8')
+        self.assertIn("os.environ['BROWSER_TOKEN'] = 't'", harness)
+        self.assertIn("Request(base + '/api/browser/config'", harness)
+        self.assertIn('Remote Browser config endpoint PASS', harness)
+        self.assertIn("browser_config.get('token') != 't'", harness)
+
+    def test_python_server_captures_browser_diagnostics_before_playwright_closes(self):
+        harness = (ROOT / 'tests' / 'python_server.py').read_text(encoding='utf-8')
+        context_start = harness.index('with sync_playwright() as p:')
+        diagnostic = harness.index('browser_ui = pg.evaluate', context_start)
+        context_exit = harness.index('\nexcept Exception as error:', context_start)
+        self.assertLess(diagnostic, context_exit)
+        self.assertIn('diagnostics unavailable while browser context is open', harness)
+
+    def test_playground_empty_preview_overlay_respects_hidden_state(self):
+        playground = (ROOT / 'playground' / 'index.html').read_text(encoding='utf-8')
+        self.assertIn('id="preview-empty"', playground)
+        self.assertIn('id="preview-frame"', playground)
+        self.assertIn('.pg-empty[hidden]{display:none}', playground)
+
+    def test_preview_bridge_frame_stays_active_without_being_visible_or_focusable(self):
+        playground = (ROOT / 'playground' / 'main.js').read_text(encoding='utf-8')
+        self.assertIn("setupFrame.setAttribute('aria-hidden', 'true')", playground)
+        self.assertIn('setupFrame.tabIndex = -1', playground)
+        self.assertIn('left:-10000px', playground)
+        self.assertNotIn('setupFrame.hidden = true', playground)
+
+    def test_playground_csp_allows_only_the_npm_registry_for_runtime_installs(self):
+        origin = f'http://127.0.0.1:{self.site_port}'
+        _, _, playground_headers = self.fetch(origin, '/playground/')
+        playground_csp = playground_headers.get('Content-Security-Policy', '')
+        self.assertIn("connect-src 'self' https://registry.npmjs.org", playground_csp)
+
+        _, _, marketing_headers = self.fetch(origin, '/')
+        marketing_csp = marketing_headers.get('Content-Security-Policy', '')
+        self.assertIn("connect-src 'self'", marketing_csp)
+        self.assertNotIn('registry.npmjs.org', marketing_csp)
+
     def test_app_navigation_config_and_same_origin_monaco_worker(self):
         origin = f'http://127.0.0.1:{self.site_port}'
         _, config_body, _ = self.fetch(origin, '/app-config')
@@ -111,10 +204,64 @@ class SiteServerTests(unittest.TestCase):
             with self.subTest(path=path):
                 self.assert_not_exposed(origin, path)
 
+    def test_ide_terminal_harness_reads_the_exposed_window_terminal(self):
+        ide_test = (ROOT / 'tests' / 'ide.py').read_text(encoding='utf-8')
+        self.assertIn('window.term?.buffer?.active?.length', ide_test)
+        self.assertNotIn('{length:term.buffer.active.length}', ide_test)
+
+    def test_ide_vm_integration_harness_explicitly_selects_vivari_runtime(self):
+        ide_test = (ROOT / 'tests' / 'ide.py').read_text(encoding='utf-8')
+        # This integration test exercises native shell commands and Vivari's npm
+        # bootstrap. The default vanilla starter now infers Browser Runtime, whose
+        # intentionally bounded command runner does not provide native OS commands.
+        self.assertIn('/ide/?runtime=vivari', ide_test)
+
+    def test_ide_vm_integration_waits_for_completed_startup_before_interacting(self):
+        ide_test = (ROOT / 'tests' / 'ide.py').read_text(encoding='utf-8')
+        # The HTML starts at "Starting…"; waiting for it to differ from an obsolete
+        # "Booting…" sentinel races Vivari boot and can click before handlers exist.
+        self.assertIn("status === 'Ready'", ide_test)
+        self.assertIn('!run.disabled', ide_test)
+        self.assertIn("mode?.value === 'vivari'", ide_test)
+        self.assertIn("({TEXT})().includes('vanilla$')", ide_test)
+        self.assertIn("Preparing Vivari npm package manager", ide_test)
+        self.assertIn("node -p 6*7+1000", ide_test)
+        self.assertIn('npm first-use bootstrap PASS', ide_test)
+
+    def test_browser_harness_embedded_javascript_uses_safe_newline_comparison(self):
+        browser_test = (ROOT / 'tests' / 'browser.py').read_text(encoding='utf-8')
+        self.assertIn("result.stdout !== '42' + String.fromCharCode(10)", browser_test)
+
+    def test_browser_harness_failure_diagnostics_cannot_wait_on_service_worker_frames(self):
+        browser_test = (ROOT / 'tests' / 'browser.py').read_text(encoding='utf-8')
+        diagnostic = browser_test.split('def diagnostic(', 1)[1].split('def wait_for_playground(', 1)[0]
+        self.assertIn('def evaluate_bounded(', browser_test)
+        self.assertNotIn('frame.evaluate(', diagnostic)
+        self.assertIn('frame.is_detached()', diagnostic)
+        self.assertIn("await runtime.save(\'autosave\')", browser_test)
+        self.assertIn('storedValue', browser_test)
+
+    def test_preview_proxy_has_cross_browser_message_and_request_deadlines(self):
+        playground_main = (ROOT / 'playground' / 'main.js').read_text(encoding='utf-8')
+        preview_worker = (ROOT / 'ide' / 'browser-runtime-preview-sw.js').read_text(encoding='utf-8')
+        self.assertIn('within 30 seconds', playground_main)
+        self.assertIn('runtime.request(port, path, String(method).toUpperCase(), 30_000)', playground_main)
+        self.assertIn('setTimeout(() => resolve(null), 35_000)', preview_worker)
+        self.assertIn('channel.port1.start()', preview_worker)
+
     def test_isolated_preview_setup_and_service_worker_are_allowlisted(self):
         origin = f'http://127.0.0.1:{self.preview_port}'
         _, setup, headers = self.fetch(origin, '/__browser-runtime-setup.html')
         self.assertIn(b'Browser Runtime preview bridge', setup)
+        self.assertIn(b'const waitForController', setup)
+        self.assertIn(b"addEventListener('controllerchange', check)", setup)
+        self.assertIn(b'setInterval(check, 50)', setup)
+        self.assertIn(b'requestControllerClaim(registration)', setup)
+        self.assertIn(b'browser-runtime-claim-clients', setup)
+        self.assertIn(b'const pending = new Map()', setup)
+        playground_main = (ROOT / 'playground' / 'main.js').read_text(encoding='utf-8')
+        self.assertIn('error.name}: ${error.message', playground_main)
+        self.assertIn(b'browser-runtime-preview-response', setup)
         csp = headers.get('Content-Security-Policy', '')
         self.assertIn("script-src 'sha256-", csp)
         self.assertIn("worker-src 'self'", csp)
@@ -127,8 +274,24 @@ class SiteServerTests(unittest.TestCase):
         self.assertIn(f"sha256-{digest}", csp)
         _, worker, headers = self.fetch(origin, '/browser-runtime-preview-sw.js')
         self.assertIn(b'__browser_runtime_preview__', worker)
+        self.assertIn(b"data?.type !== 'browser-runtime-claim-clients'", worker)
+        self.assertIn(b'await self.clients.claim()', worker)
         self.assertEqual(headers.get('Service-Worker-Allowed'), '/')
         self.assertIn("script-src 'self'", headers.get('Content-Security-Policy', ''))
+
+    def test_site_stylesheet_does_not_request_a_csp_blocked_data_stylesheet(self):
+        origin = f'http://127.0.0.1:{self.site_port}'
+        _, css, _ = self.fetch(origin, '/site/assets/site.css')
+        self.assertNotIn(b'data:text/css', css)
+
+    def test_playground_preview_uses_request_ids_instead_of_retransferring_message_ports(self):
+        playground = (ROOT / 'playground' / 'main.js').read_text(encoding='utf-8')
+        setup = (ROOT / 'ide' / 'runtime-preview-setup.html').read_text(encoding='utf-8')
+        self.assertIn('browser-runtime-preview-response', playground)
+        self.assertIn('setupFrame?.contentWindow?.postMessage', playground)
+        self.assertNotIn('event.ports?.[0]', playground)
+        self.assertIn('request.port.postMessage(data.response)', setup)
+        self.assertNotIn('}, [port]);', setup)
 
     def test_preview_origin_never_falls_back_to_serving_project_files(self):
         origin = f'http://127.0.0.1:{self.preview_port}'
@@ -139,6 +302,17 @@ class SiteServerTests(unittest.TestCase):
             urlopen(origin + '/__browser_runtime_preview__/01234567-89ab-cdef-0123-456789abcdef/5173/', timeout=3)
         self.assertEqual(caught.exception.code, 503)
 
+
+    def test_node_remote_browser_agent_defaults_devtools_args_to_an_object(self):
+        source = (ROOT / 'server' / 'agent-client.mjs').read_text(encoding='utf-8')
+        self.assertIn("args: args ?? {}", source)
+        self.assertIn("message.type === 'error'", source)
+        self.assertIn('rejectAll(new Error(', source)
+
+    def test_devtools_ide_fixture_explicitly_selects_legacy_vivari_starter(self):
+        source = (ROOT / 'tests' / 'devtools.py').read_text(encoding='utf-8')
+        self.assertIn("/ide/?runtime=vivari", source)
+        self.assertIn("get_by_text('Count 0')", source)
 
 if __name__ == '__main__':
     unittest.main(verbosity=2)

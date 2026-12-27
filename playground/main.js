@@ -73,7 +73,7 @@ function scheduleSave() {
 
 function connectPreviewChannel() {
   return new Promise((resolve, reject) => {
-    const timeout = setTimeout(() => { removeEventListener('message', onMessage); reject(new Error('The isolated preview bridge did not become ready. Check the second-origin preview server and Service Worker support.')); }, 12000);
+    const timeout = setTimeout(() => { removeEventListener('message', onMessage); reject(new Error('The isolated preview bridge did not become ready within 30 seconds. Check the second-origin preview server and Service Worker support.')); }, 30000);
     const onMessage = async event => {
       if (event.origin !== previewOrigin || event.source !== setupFrame?.contentWindow || event.data?.session !== previewSession) return;
       const { type, requestId, port, path, method } = event.data;
@@ -84,15 +84,24 @@ function connectPreviewChannel() {
         clearTimeout(timeout); resolve(true); return;
       }
       if (type !== 'browser-runtime-preview-request') return;
-      const channel = event.ports?.[0];
-      if (!channel) return;
+      // The Service Worker transfers one MessagePort to its same-origin setup page.
+      // The setup page forwards only a request ID here; the response returns through
+      // window.postMessage instead of transferring that port a second time. This keeps
+      // the cross-origin hop independent of browser-specific MessagePort re-transfer.
+      if (typeof requestId !== 'string' || !/^\d+-[a-f0-9]+$/i.test(requestId)) return;
+      let response;
       try {
         if (!Number.isInteger(port) || port < 1 || port > 65535 || typeof path !== 'string' || !path.startsWith('/') || path.includes('..') || !['GET', 'HEAD'].includes(String(method).toUpperCase())) throw new Error('invalid preview request');
-        const result = await runtime.request(port, path, String(method).toUpperCase());
-        channel.postMessage({ status: result.status, headers: result.headers, body: result.body });
+        // Bundle generation can take longer on slower browser engines, especially after a large npm install.
+        // Keep this host-side deadline above the Service Worker message deadline.
+        const result = await runtime.request(port, path, String(method).toUpperCase(), 30_000);
+        response = { status: result.status, headers: result.headers, body: result.body };
       } catch (error) {
-        channel.postMessage({ status: 502, headers: { 'content-type': 'text/plain; charset=utf-8' }, body: error instanceof Error ? error.message : String(error) });
-      } finally { channel.close(); }
+        response = { status: 502, headers: { 'content-type': 'text/plain; charset=utf-8' }, body: error instanceof Error ? error.message : String(error) };
+      }
+      setupFrame?.contentWindow?.postMessage({
+        type: 'browser-runtime-preview-response', session: previewSession, requestId, response,
+      }, previewOrigin);
     };
     addEventListener('message', onMessage);
   });
@@ -105,7 +114,13 @@ async function initializePreview() {
   previewOrigin = `${location.protocol}//${location.hostname}:${portText}`;
   previewSession = crypto.randomUUID();
   setupFrame = document.createElement('iframe');
-  setupFrame.title = 'Isolated Browser Runtime preview bridge'; setupFrame.hidden = true;
+  setupFrame.title = 'Isolated Browser Runtime preview bridge';
+  // Keep the bridge in the active browsing tree. Firefox can suspend or defer
+  // cross-origin service-worker clients that are display:none, even after their
+  // initial ready message. Offscreen keeps the client alive without exposing UI.
+  setupFrame.tabIndex = -1;
+  setupFrame.setAttribute('aria-hidden', 'true');
+  setupFrame.style.cssText = 'position:fixed;left:-10000px;top:0;width:1px;height:1px;border:0;opacity:0;pointer-events:none;';
   setupFrame.src = `${previewOrigin}/__browser-runtime-setup.html?session=${encodeURIComponent(previewSession)}&parent=${encodeURIComponent(location.origin)}`;
   document.body.append(setupFrame);
   await connectPreviewChannel();
@@ -146,7 +161,8 @@ async function initializeRuntime() {
   } catch (error) {
     setupFrame?.remove(); setupFrame = undefined; previewReady = false;
     $('preview-state').textContent = 'Preview bridge unavailable';
-    print(`\n[Preview is unavailable, but the runtime is ready. Start the app normally; reconnect the preview bridge by restarting the local stack if needed.]\n${error?.stack || error}\n`);
+    const detail = error instanceof Error ? `${error.name}: ${error.message}` : String(error);
+    print(`\n[Preview is unavailable, but the runtime is ready. Start the app normally; reconnect the preview bridge by restarting the local stack if needed.]\n${detail}\n${error?.stack || ''}\n`);
     setStatus('Runtime ready · preview unavailable', true);
   }
 }
