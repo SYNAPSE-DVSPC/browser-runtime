@@ -1,7 +1,7 @@
 export interface Job { entry: string; args: string[]; cwd: string; env: Record<string, string>; files: Record<string, Uint8Array>; dirs: string[]; compiled: Record<string, string> }
 export type EngineEvent =
   | { type: 'stdout' | 'stderr'; data: string }
-  | { type: 'write'; path: string; data: string }
+  | { type: 'write'; path: string; data: Uint8Array }
   | { type: 'exit'; code: number }
   | { type: 'mkdir'; path: string }
   | { type: 'listen'; port: number }
@@ -23,11 +23,12 @@ function workerMain(port: any): void {
     const { files } = job, dirs = new Set<string>(job.dirs), EXIT = Symbol('exit');
     const realST = setTimeout, realCT = clearTimeout, realSI = setInterval;
     const timers = new Set<any>();
+    let pendingIO = 0;
     let done = false;
     const write = (type: string, data: string) => { if (!done) port.post({ type, data }); };
     const finish = (code: number) => { if (!done) { done = true; port.post({ type: 'exit', code }); } };
     const fail = (e: any) => { if (e !== EXIT) { write('stderr', (e?.stack ?? String(e)) + '\n'); finish(1); } };
-    const check = () => realST(() => { if (!timers.size) finish(proc.exitCode ?? 0); }, 10);
+    const check = () => realST(() => { if (!timers.size && pendingIO === 0) finish(proc.exitCode ?? 0); }, 10);
     const show = (x: any) => { if (typeof x === 'string') return x; if (x instanceof Error) return x.stack; try { return JSON.stringify(x) ?? String(x); } catch { return String(x); } };
     const line = (type: string) => (...a: any[]) => write(type, a.map(show).join(' ') + '\n');
     const con = { log: line('stdout'), info: line('stdout'), debug: line('stdout'), warn: line('stderr'), error: line('stderr') };
@@ -41,6 +42,45 @@ function workerMain(port: any): void {
       stdout: { write: (s: string) => write('stdout', String(s)) }, stderr: { write: (s: string) => write('stderr', String(s)) },
     };
     const abs = (p: string) => norm(job.cwd, p);
+    const pathNormalize = (value: string) => {
+      const absolute = value.startsWith('/');
+      const parts: string[] = [];
+      for (const part of value.split('/')) {
+        if (!part || part === '.') continue;
+        if (part === '..') {
+          if (parts.length && parts[parts.length - 1] !== '..') parts.pop();
+          else if (!absolute) parts.push('..');
+        } else parts.push(part);
+      }
+      const joined = parts.join('/');
+      return absolute ? '/' + joined : joined || '.';
+    };
+    const pathJoin = (...parts: string[]) => pathNormalize(parts.join('/'));
+    const pathResolve = (...parts: string[]) => {
+      let value = job.cwd;
+      for (const part of parts) value = part.startsWith('/') ? part : value + '/' + part;
+      return norm('/', value);
+    };
+    const pathDirname = (value: string) => {
+      const input = String(value);
+      if (!input) return '.';
+      const trimmed = input.replace(/\/+$/, '');
+      if (!trimmed) return input.startsWith('/') ? '/' : '.';
+      const index = trimmed.lastIndexOf('/');
+      if (index < 0) return '.';
+      if (index === 0) return '/';
+      return trimmed.slice(0, index);
+    };
+    const asBytes = (value: any): Uint8Array => {
+      if (typeof value === 'string') return new TextEncoder().encode(value);
+      if (value instanceof Uint8Array) return value.slice();
+      if (value instanceof ArrayBuffer) return new Uint8Array(value.slice(0));
+      if (ArrayBuffer.isView(value)) {
+        const buffer = value.buffer as ArrayBuffer;
+        return new Uint8Array(buffer.slice(value.byteOffset, value.byteOffset + value.byteLength));
+      }
+      throw new TypeError('writeFileSync data must be a string, Buffer, or typed array');
+    };
     const confined = (p: string) => {
       const path = abs(p);
       if (path !== '/workspace' && !path.startsWith('/workspace/')) throw Object.assign(new Error(`filesystem path escapes workspace: ${p}`), { code: 'EPERM' });
@@ -59,7 +99,49 @@ function workerMain(port: any): void {
         write: (c: any) => { body += text(c); },
         end: (c: any = '') => { if (!sent) { sent = true; port.post({ type: 'response', id: m.id, status: res.statusCode, headers, body: body + text(c) }); } },
       };
-      try { servers[m.port]?.({ method: m.method, url: m.url, headers: {} }, res)?.catch?.(fail); } catch (e) { fail(e); }
+      const requestHeaders: any = {};
+      for (const [name, value] of Object.entries(m.headers ?? {})) requestHeaders[name.toLowerCase()] = String(value);
+      const rawBody = m.body;
+      const bodyBytes = rawBody instanceof Uint8Array ? rawBody.slice()
+        : rawBody instanceof ArrayBuffer ? new Uint8Array(rawBody.slice(0))
+        : typeof rawBody === 'string' ? new TextEncoder().encode(rawBody) : new Uint8Array();
+      const dataListeners: any[] = [], endListeners: any[] = [];
+      let encoding: string | undefined;
+      const req: any = {
+        method: m.method ?? 'GET', url: m.url ?? '/', headers: requestHeaders, body: rawBody,
+        on(event: string, listener: any) {
+          if (event === 'data') dataListeners.push(listener);
+          else if (event === 'end') endListeners.push(listener);
+          return req;
+        },
+        once(event: string, listener: any) {
+          const listeners = event === 'data' ? dataListeners : event === 'end' ? endListeners : null;
+          if (listeners) {
+            const wrapper = (...args: any[]) => {
+              const index = listeners.indexOf(wrapper);
+              if (index >= 0) listeners.splice(index, 1);
+              listener(...args);
+            };
+            listeners.push(wrapper);
+          }
+          return req;
+        },
+        setEncoding(value: string) { encoding = value; return req; },
+      };
+      try {
+        const handler = servers[m.port];
+        const result = handler?.(req, res);
+        result?.catch?.(fail);
+        queueMicrotask(() => {
+          if (bodyBytes.byteLength) {
+            const BufferCtor = (globalThis as any).Buffer;
+            const chunk = encoding ? new TextDecoder(encoding).decode(bodyBytes)
+              : BufferCtor?.from ? BufferCtor.from(bodyBytes) : bodyBytes;
+            for (const listener of [...dataListeners]) { try { listener(chunk); } catch (error) { fail(error); } }
+          }
+          for (const listener of [...endListeners]) { try { listener(); } catch (error) { fail(error); } }
+        });
+      } catch (error) { fail(error); }
     };
     const bundle = (entry: string) => {
       const mods = new Map<string, string>();
@@ -113,13 +195,13 @@ function workerMain(port: any): void {
         writeFileSync: (p: string, data: any) => {
           const a = confined(p);
           if (!dirs.has(a.slice(0, a.lastIndexOf('/')) || '/') || dirs.has(a)) throw missing(p);
-          const text = String(data);
-          files[a] = new TextEncoder().encode(text);
+          const bytes = asBytes(data);
+          files[a] = bytes;
           delete job.compiled[a];
-          if (!done) port.post({ type: 'write', path: a, data: text });
+          if (!done) port.post({ type: 'write', path: a, data: bytes });
         },
       },
-      path: { join: (...p: string[]) => norm('/', p.join('/')).slice(p[0]?.startsWith('/') ? 0 : 1), resolve: (...p: string[]) => p.reduce(norm, job.cwd) },
+      path: { join: pathJoin, resolve: pathResolve, dirname: pathDirname, sep: '/', delimiter: ':' },
     };
     const fs = builtins.fs;
     builtins['fs/promises'] = fs.promises = {
@@ -165,7 +247,56 @@ function workerMain(port: any): void {
       return load(found);
     };
     (globalThis as any).addEventListener?.('unhandledrejection', (e: any) => { e.preventDefault(); fail(e.reason); });
-    try { const g = globalThis as any; g.global ??= g; const b = fromPackage(job.cwd, 'buffer'); if (b) g.Buffer ??= load(b).Buffer; load(job.entry); check(); } catch (e) { fail(e); }
+    try {
+      const g = globalThis as any;
+      g.global ??= g;
+      const b = fromPackage(job.cwd, 'buffer');
+      if (b) g.Buffer ??= load(b).Buffer;
+      const nativeFetch = g.fetch;
+      if (typeof nativeFetch === 'function') {
+        g.fetch = (...args: any[]) => {
+          pendingIO++;
+          let settled = false;
+          const release = () => {
+            if (settled) return;
+            settled = true;
+            pendingIO--;
+            check();
+          };
+          try {
+            return Promise.resolve(nativeFetch.apply(g, args)).then(response => {
+              release();
+              return response;
+            }, error => {
+              release();
+              throw error;
+            });
+          } catch (error) {
+            release();
+            throw error;
+          }
+        };
+      }
+      const responsePrototype = g.Response?.prototype;
+      for (const method of ['arrayBuffer', 'blob', 'formData', 'json', 'text']) {
+        const original = responsePrototype?.[method];
+        if (typeof original !== 'function') continue;
+        responsePrototype[method] = function (...args: any[]) {
+          pendingIO++;
+          let settled = false;
+          const release = () => {
+            if (settled) return;
+            settled = true;
+            pendingIO--;
+            check();
+          };
+          try { return Promise.resolve(original.apply(this, args)).then((value: any) => { release(); return value; }, (error: any) => { release(); throw error; }); }
+          catch (error) { release(); throw error; }
+        };
+      }
+      load(job.entry);
+      check();
+    } catch (e) { fail(e); }
   });
 }
 

@@ -12,8 +12,7 @@ export interface BrowserServerOptions {
   origins?: string[];
   authenticate?: (token: unknown, request: { origin?: string; remoteAddress?: string; signal?: AbortSignal }) => Promise<BrowserSessionIdentity | null> | BrowserSessionIdentity | null;
   production?: boolean;
-  /** A network-enforcing HTTP proxy. Production mode requires it. */
-  egressProxy?: { server: string; bypass?: string; username?: string; password?: string };
+  /** Local-development-only escape hatch for tests; production mode rejects it. */
   allowPrivate?: boolean;
   /** Per-session browser storage directory. Protect it as credential material. */
   stateDir?: string;

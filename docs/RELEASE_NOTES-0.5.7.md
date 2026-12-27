@@ -36,3 +36,13 @@ Playwright's package is installed, but the Chromium binary remains a separate in
 - Default optional-feature install: tested by `npm run verify:runtime-dependencies`.
 - Root optional asset paths: checked by `npm run check:runtime-assets`.
 - Manual React/Vue starter browser evidence and the still-failing automated template assertions remain separately documented; this release does not change the supported project scope.
+
+
+## Review-driven hardening
+
+- Remote Chromium uses a package-managed egress proxy that validates HTTP requests, HTTPS CONNECT tunnels and WebSocket destinations against resolved IP addresses, then pins the connection to the validated address. Production mode cannot substitute an unchecked proxy or enable private-network access.
+- Worker execution tracks pending fetch promises and response-body reads so they are not reported as completed while their results are still being consumed.
+- HTTP preview requests support method, headers and string/binary bodies; emulated HTTP servers receive normalized request headers and data/end events.
+- Worker filesystem writes preserve typed-array and binary data. The `path` shim includes `dirname` and preserves relative `..` segments in `join`.
+- Runtime lockfile tarballs must match both the configured registry origin and the exact package/version tarball path; registry metadata is validated the same way.
+- Documentation now states explicitly that the default execution engine is browser-only; Node.js is the development and optional server-side tooling host.

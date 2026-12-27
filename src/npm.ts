@@ -1,6 +1,19 @@
 import { VirtualFS } from './vfs.js';
 const parse = (v: string) => v.split(/[-+]/)[0]!.split('.').map(n => /^\d+$/.test(n) ? +n : NaN);
 const cmp = (a: number[], b: number[]) => a[0]! - b[0]! || a[1]! - b[1]! || a[2]! - b[2]!;
+function trustedTarball(urlValue: unknown, registry: string, name: string, version: string): boolean {
+  try {
+    if (typeof urlValue !== 'string') return false;
+    const base = new URL(registry.endsWith('/') ? registry : registry + '/');
+    const candidate = new URL(urlValue);
+    const leaf = name.split('/').at(-1)!;
+    const expected = new URL(name + '/-/' + leaf + '-' + version + '.tgz', base);
+    return ['http:', 'https:'].includes(base.protocol) &&
+      candidate.origin === base.origin &&
+      !candidate.username && !candidate.password && !candidate.search && !candidate.hash &&
+      candidate.pathname === expected.pathname;
+  } catch { return false; }
+}
 function one(v: number[], c: string): boolean {
   const [, op = '', raw = ''] = /^(\^|~|>=|<=|>|<|=)?v?(.*)$/.exec(c)!;
   if (/^([x*]|latest)?$/i.test(raw)) return true;
@@ -49,13 +62,14 @@ export async function install(fs: VirtualFS, root: string, wanted: Record<string
     if (seen && satisfies(seen, range)) continue;
     const dest = `${seen ? from : root}/node_modules/${name}`;
     let meta = lock[dest];
-    if (!meta?.dist.tarball.startsWith(registry) || !satisfies(meta.version, range)) {
+    if (!meta || !trustedTarball(meta.dist?.tarball, registry, name, meta.version) || !satisfies(meta.version, range)) {
     let doc = docs.get(name);
     if (!doc) docs.set(name, doc = await (await get(`${registry}/${name.replace('/', '%2F')}`, 'application/vnd.npm.install-v1+json')).json());
     const tagged = doc['dist-tags'][range || 'latest'], latest = doc['dist-tags'].latest;
     const version: string | undefined = tagged ?? (satisfies(latest, range) ? latest : Object.keys(doc.versions).filter(v => satisfies(v, range)).sort((a, b) => cmp(parse(b), parse(a)))[0]);
     if (!version) throw new Error(`no version of ${name} matches ${range}`);
     const m = doc.versions[version];
+      if (!trustedTarball(m?.dist?.tarball, registry, name, version)) throw new Error('registry returned an untrusted tarball URL for ' + name + '@' + version);
       meta = { version, dist: { tarball: m.dist.tarball, integrity: m.dist.integrity }, dependencies: m.dependencies, hasInstallScript: m.hasInstallScript };
     }
     const version: string = meta.version;

@@ -42,7 +42,7 @@ const rt = await BrowserRuntime.create({
 - `exec(command, args?, { timeoutMs? })`: returns `RuntimeProcess`, with stdout/stderr streams, `wait()` and `kill()`.
 - `timeoutMs` is the default for JavaScript process execution; `npmTimeoutMs` independently configures npm install/script operations (default 120 seconds). Per-command `exec(..., { timeoutMs })` overrides either default.
 - `shell(line)`: runs the supported limited shell grammar (`&&`, `;`, `>`, `>>` and quoted args).
-- `onPort(callback)`, `waitForPort(port, timeoutMs?)`, `request(port, path?, method?, timeoutMs?)`.
+- `onPort(callback)`, `waitForPort(port, timeoutMs?)`, `request(port, path, options) supports method, headers and string or binary request bodies; the legacy method-string form remains supported.
 - `bootstrap(template)`, `inspect()`, `save(name?)`, `load(name?)`, `dispose()`.
 
 By default, the runtime enforces a 16 MiB per-file limit, 128 MiB total workspace size and 20,000 files; use the options to lower or raise these limits deliberately. `VirtualFS` used directly has no limits unless its constructor receives them. Watchers report the mutation path; recursive removal and restore emit a single root event, not one event per descendant.

@@ -1,3 +1,5 @@
+- [0.5.7] review fixes: IP-validating egress proxy; async fetch lifecycle; HTTP request headers/bodies; binary writes; path compatibility; exact registry tarball validation.
+
 # Changelog
 
 Notable user-facing changes are recorded here. Detailed engineering notes live in `docs/`.

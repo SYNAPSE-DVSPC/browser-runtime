@@ -21,7 +21,7 @@ Hosted deployments must use `startBrowserServer()` with:
 - `production: true`;
 - an asynchronous `authenticate(token, request)` callback that validates a short-lived platform-issued credential and returns `{ userId, workspaceId, sessionId }`;
 - an explicit `origins` allowlist;
-- `egressProxy.server` pointing to a network-enforcing proxy which blocks private, loopback, link-local and metadata destinations for every protocol it permits;
+- the package-managed egress proxy (created automatically by `startBrowserServer`) which validates each HTTP request, HTTPS CONNECT tunnel and WebSocket destination before opening a connection;
 - loopback binding behind a TLS-terminating reverse proxy;
 - explicit CPU, memory, process, session, storage and execution limits supplied by the host/container platform;
 - authentication failure throttling (`maxAuthFailuresPerAddress` and `authFailureWindowMs`) plus equivalent rate limits at the trusted authentication gateway.
@@ -41,7 +41,6 @@ const server = await startBrowserServer({
     // Return null for an invalid or expired token.
     return verifyPlatformBrowserToken(token, request);
   },
-  egressProxy: { server: 'http://egress-proxy.internal:3128' },
   maxSessions: 4,
   maxConnections: 16,
   maxPendingCommands: 32,
@@ -52,9 +51,9 @@ const server = await startBrowserServer({
 
 The authentication callback receives an `AbortSignal` and should stop its own verification work when aborted. The server aborts authentication when the socket closes or the authentication deadline expires. The callback must return a unique session ID for each browser session. The server rate-limits failed authentication attempts by the socket's remote address; behind a reverse proxy this may identify the proxy rather than the original client, so enforce user/IP throttling in the trusted gateway too. Do not trust user/workspace IDs supplied separately by the client. Keep the server behind a TLS reverse proxy and do not expose its loopback service directly.
 
-## Network security limitation
+## Network security boundary
 
-The in-process Playwright route checks DNS results and blocks private-address requests, and the browser context disables service workers to prevent an interception bypass. This is defense in depth only. DNS rebinding, redirects, WebSocket traffic and browser/network implementation details make application-level URL checks insufficient as the sole SSRF boundary. Production mode therefore requires an external egress proxy/firewall and that boundary must deny direct network bypass. Configure the proxy to resolve and validate destinations, revalidate redirects, restrict WebSocket egress, and block cloud metadata endpoints.
+The remote browser uses a package-managed loopback HTTP proxy. Each ordinary HTTP request, HTTPS CONNECT tunnel and WebSocket upgrade is resolved and checked independently; the proxy rejects private, loopback, link-local, metadata and other non-public destinations, then connects to the exact IP address it validated. Redirects therefore pass through the same check as fresh connections, and the browser's loopback traffic is routed through the proxy rather than using Chromium's implicit loopback bypass. QUIC is disabled and WebRTC is restricted to proxied UDP to reduce direct-egress paths. Keep the browser process inside a host/container network policy that denies direct outbound traffic not routed through the proxy. The proxy is the browser's application-layer egress control, not a substitute for host firewalling or OS isolation.
 
 ## Browser state
 

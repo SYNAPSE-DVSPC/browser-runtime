@@ -12,7 +12,7 @@
 
 It is not another editor skin and it is not a claim that every Node.js or server framework can run in a browser. The product is built around a stricter promise: **recognize honestly, qualify explicitly, execute in the right runtime, and preserve evidence.**
 
-**Requirements:** Node.js 22 or newer. The CI matrix covers supported Node.js LTS lines 22, 24 and 26.
+**Development requirements:** Node.js 22 or newer for installation, builds, tests and the optional server-side browser service. The default `BrowserRuntime` execution engine runs in a browser Worker and requires browser APIs such as `Worker`, `IndexedDB` and Web Crypto; it is not a Node.js process runner. The CI matrix covers supported Node.js LTS lines 22, 24 and 26.
 
 ## The product
 
@@ -34,6 +34,8 @@ npm install @gc_synapse/browser-runtime@beta
 ```
 
 For source development before publication, clone [the SYNAPSE-DVSPC repository](https://github.com/SYNAPSE-DVSPC/browser-runtime) and follow the contributor setup below.
+
+Run this code from a browser application or browser page (not directly with `node`):
 
 Create a browser runtime:
 
