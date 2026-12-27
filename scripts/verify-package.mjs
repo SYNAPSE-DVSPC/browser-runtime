@@ -47,7 +47,11 @@ try {
   if ([...files].some(path => path.startsWith('node_modules/') || path.startsWith('tests/'))) {
     throw new Error('development-only files leaked into npm tarball');
   }
-  if ([...files].some(path => /(^|\\/)__pycache__\\//i.test(path) || /\\.py[co]$/i.test(path))) {
+  if ([...files].some(path =>
+    path.split('/').includes('__pycache__') ||
+    path.endsWith('.pyc') ||
+    path.endsWith('.pyo')
+  )) {
     throw new Error('generated Python bytecode or cache files leaked into npm tarball');
   }
   if ([...files].some(path => path.startsWith('sdk/'))) {
