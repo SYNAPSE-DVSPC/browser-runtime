@@ -28,6 +28,8 @@ The intended experience is not “select a framework logo and hope.” A workspa
 
 Its normal npm install also installs optional feature packages for the WASM language engines, IDE editor assets and remote-browser Node modules. Use `npm install --omit=optional` for an intentionally core-only install. Vivari remains a separately installed host provider so the page owns one VM kernel.
 
+Its normal npm install also installs optional feature packages for the WASM language engines, IDE editor assets and remote-browser Node modules. Use `npm install --omit=optional` for an intentionally core-only install. Vivari remains a separately installed host provider so the page owns one VM kernel.
+
 `VivariRuntime` provides a VM-backed shell/process path, npm and preview/live-update integration. It is optional and its OS-level security boundary comes from the VM provider.
 
 `LanguageRuntime` executes single scripts in browser/WASM workers for Python, SQLite, PostgreSQL/PGlite, Lua, Ruby and Prolog. It is not a full package-managed toolchain for each language.

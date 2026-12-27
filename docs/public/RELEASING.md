@@ -64,7 +64,7 @@ After the mandatory release gate passes, both core-only and full optional-featur
 npm publish --access public --tag beta
 ```
 
-Consumers install this pre-1.0 candidate with `npm install @gc_synapse/browser-runtime@beta`. Publication is a deliberate maintainer action. No npm token is stored in this repository, and the CI workflow does not publish automatically. Confirm the npm package namespace, ownership and version availability before publication. Until publication succeeds, the public npm `latest` and `beta` tags remain at `0.5.6`.
+Consumers install this pre-1.0 candidate with `npm install @gc_synapse/browser-runtime@beta`. Publication is a deliberate maintainer action. No npm token is stored in this repository, and the CI workflow does not publish automatically. Confirm the npm package namespace, ownership and version availability before publication. Until publication succeeds, the public npm `latest` and `beta` tags remain at `0.5.6`. Until publication succeeds, the public npm `latest` and `beta` tags remain at `0.5.6`.
 
 ## GitHub release
 

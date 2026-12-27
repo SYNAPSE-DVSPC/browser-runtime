@@ -28,7 +28,7 @@ Playwright's package is installed, but the Chromium binary remains a separate in
 
 ## Vivari provider boundary
 
-`VivariRuntime` remains an adapter that accepts an already booted VM. The host application installs and boots one `@vivari/core` provider instance. The core provider is deliberately not duplicated inside this SDK; Vivari guidance treats the provider as host-owned to prevent duplicate kernels and preview Service Workers.
+`VivariRuntime` remains an adapter that accepts an already booted VM. The host application installs and boots one `@vivari/core` provider instance. The provider is deliberately not duplicated inside this SDK, to avoid multiple kernels and preview Service Workers.
 
 ## Verification evidence
 
