@@ -4,7 +4,7 @@ The Browser Runtime public website is a separate static deployment. Its complete
 
 ## Recommended free host: Cloudflare Pages
 
-Create a Pages project from the existing SYNAPSE-DVSPC/browser-runtime GitHub repository. Cloudflare Pages supports GitHub-connected deployments and monorepo root directories, so the SDK repository can remain on main while the website is deployed independently.
+Create a Pages project from the existing SYNAPSE-DVSPC/browser-runtime GitHub repository. The repository is private, so authorize Cloudflare's GitHub integration to access that repository. Visitors only receive the static files from site/; they do not need GitHub access. Cloudflare Pages supports GitHub-connected deployments and monorepo root directories, so the SDK repository can remain on main while the website is deployed independently.
 
 Use these settings:
 
@@ -17,6 +17,8 @@ Use these settings:
 | Build output directory | . |
 
 The site is plain HTML, CSS, JavaScript and static assets. A push that changes site/ can be deployed by Pages without building or publishing the SDK. Cloudflare Pages can also create preview deployments for changes before production.
+
+The documentation cards use version-pinned UNPKG URLs for files under docs/public/. Those links become live after browser-runtime@0.5.6 is published to npm. Deploy the marketing site after npm publication, or update the URL version to an already-published package version before deploying.
 
 ### Setup
 
@@ -34,7 +36,7 @@ The site/_headers file carries the public website's security and cache headers. 
 - The website is deliberately excluded from the browser-runtime npm tarball.
 - The SDK CI package verifier rejects any accidental inclusion of site/ or the old root index.html.
 - The local development launcher still serves the public website from the source checkout and serves the Playground separately at /playground/.
-- Until the Playground receives its own hosted deployment, the public website's Playground links point to the Playground source in GitHub. Update those links to the hosted Playground URL when that deployment is ready.
+- The hosted Playground is not part of this website deployment yet. Current calls to action lead to the public npm package instead of linking visitors to private repository source. When the Playground receives its own deployment, update the CTA targets to that public URL.
 - Keep the npm homepage metadata on the repository README until the public Pages URL or custom domain has actually been created; then update package.json and package-lock.json together if the package metadata is changed.
 
 ## References

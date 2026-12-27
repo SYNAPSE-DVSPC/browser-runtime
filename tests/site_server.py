@@ -347,6 +347,12 @@ class SiteServerTests(unittest.TestCase):
             self.assertNotIn('/site/', content, filename)
             self.assertNotIn('href="/playground/"', content, filename)
             self.assertNotIn('href="/docs/public/', content, filename)
+        for filename in ('index.html', 'product.html', 'journey.html', 'team.html', 'security.html', 'docs.html'):
+            content = (ROOT / 'site' / filename).read_text(encoding='utf-8')
+            self.assertNotIn('https://github.com/SYNAPSE-DVSPC/browser-runtime', content, filename)
+        docs_page = (ROOT / 'site' / 'docs.html').read_text(encoding='utf-8')
+        self.assertIn('https://unpkg.com/browser-runtime@0.5.6/docs/public/', docs_page)
+        self.assertIn('https://www.npmjs.com/package/browser-runtime', docs_page)
         headers = (ROOT / 'site' / '_headers').read_text(encoding='utf-8')
         self.assertIn('Content-Security-Policy:', headers)
         guide = (ROOT / 'docs' / 'SITE-HOSTING.md').read_text(encoding='utf-8')
