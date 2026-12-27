@@ -33,14 +33,6 @@ for (const required of ['pyodide', 'sql.js', '@electric-sql/pglite', 'wasmoon', 
 }
 if (pkg.bin?.['browser-runtime-check'] !== './bin/browser-runtime-check.mjs') errors.push('browser-runtime-check CLI entry is missing.');
 
-const sameMap = (a, b) => JSON.stringify(Object.fromEntries(Object.entries(a ?? {}).sort())) === JSON.stringify(Object.fromEntries(Object.entries(b ?? {}).sort()));
-for (const field of ['dependencies', 'optionalDependencies', 'devDependencies']) {
-  if (!sameMap(lockedRoot?.[field], pkg[field])) errors.push(`package-lock.json ${field} do not match package.json.`);
-}
-for (const required of ['pyodide', 'sql.js', '@electric-sql/pglite', 'wasmoon', '@ruby/wasm-wasi', '@ruby/3.4-wasm-wasi', 'swipl-wasm', 'monaco-editor', '@xterm/xterm', '@xterm/addon-fit', 'playwright', 'ws']) {
-  if (!pkg.optionalDependencies?.[required]) errors.push(`Runtime feature package is not declared as an optional dependency: ${required}.`);
-}
-if (pkg.bin?.['browser-runtime-check'] !== './bin/browser-runtime-check.mjs') errors.push('browser-runtime-check CLI entry is missing.');
 
 for (const field of ['build', 'typecheck', 'test:all', 'verify:pack', 'check:release', 'check:runtime-assets', 'verify:runtime-dependencies']) {
   if (!pkg.scripts?.[field]) errors.push(`Required release script is missing: ${field}.`);
