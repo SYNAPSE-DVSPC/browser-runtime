@@ -2,6 +2,24 @@
 
 See [release checklist](RELEASING.md) before publishing a version.
 
+## Installation and feature dependencies
+
+Install the SDK normally to receive its core dependency plus optional runtime features:
+
+```sh
+npm install @gc_synapse/browser-runtime
+npx browser-runtime-check
+```
+
+By default, npm installs the feature packages declared as optional dependencies: Pyodide, SQL.js, PGlite, Wasmoon, Ruby WASM, SWI-Prolog WASM, Monaco, xterm, Playwright and ws. Use `--omit=optional` only when you deliberately want a core-only install.
+
+The language and Python adapters default to `/node_modules/` as their static asset base. Your web server must expose those installed package assets at that URL, or pass a different `modules` base. `browser-runtime-check` verifies expected files under the application's root `node_modules`; it cannot configure the host server.
+
+Playwright's JavaScript package is installed automatically with the optional features, but its Chromium binary is not. Run `npx playwright install chromium` when using the remote Browser service.
+
+Vivari is a host-owned VM provider and deliberately remains separate. Install one compatible `@vivari/core` instance in the host app, boot it once, and pass it to `VivariRuntime`. The adapter does not create a second kernel or register the preview Service Worker on the host's behalf.
+
+
 ## BrowserRuntime
 
 ```ts
@@ -46,16 +64,22 @@ Capabilities are intentionally not assumed to exist on every backend. The worker
 
 ## VivariRuntime
 
-Construct with an already booted Vivari instance and project root:
+Install and boot the host provider separately, then construct the adapter:
 
 ```ts
+import { Vivari } from '@vivari/core';
+import { VivariRuntime } from '@gc_synapse/browser-runtime';
+
+const vm = await Vivari.boot({ previewOrigin: 'https://your-preview-origin.example' });
 const rt = new VivariRuntime(vm, '/apps/project');
-const npmVersion = await rt.preparePackageManager(); // initializes Vivari's lazy npm bundle once per VM
+const npmVersion = await rt.preparePackageManager();
 await rt.writeFile('src/main.ts', source);
 const text = await rt.readText('src/main.ts');
 const files = await rt.list();
 const url = rt.url(5173);
 ```
+
+Keep one `@vivari/core` kernel in the page. The host must provide cross-origin isolation and serve the Vivari preview Service Worker from the expected origin before using iframe previews.
 
 `preparePackageManager(timeoutMs?, signal?)` initializes Vivari's lazy npm bundle, returns its version, deduplicates concurrent initialization calls and supports cancellation with an `AbortSignal`. Call it before the first `npm install` or `npm run` in a fresh VM. The IDE does this automatically on the first project Run.
 

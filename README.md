@@ -50,6 +50,36 @@ await runtime.dispose();
 
 `workspaceId` is an application-assigned stable identifier for saving and restoring a virtual filesystem snapshot. Snapshots contain workspace files only; they do not persist process state, WASM databases, secrets or remote browser sessions.
 
+### Runtime dependencies and optional features
+
+A normal npm install includes the SDK's optional feature dependencies by default:
+
+| Feature | Installed packages |
+|---|---|
+| Python | Pyodide |
+| SQLite | SQL.js |
+| PostgreSQL | PGlite |
+| Lua | Wasmoon |
+| Ruby | Ruby WASM |
+| Prolog | SWI-Prolog WASM |
+| IDE | Monaco Editor, xterm and xterm fit addon |
+| Remote browser | Playwright and ws |
+
+These packages are declared as `optionalDependencies`: npm installs them by default but can continue when a platform-specific optional package cannot be installed. To intentionally install only the lightweight core, use `npm install --omit=optional @gc_synapse/browser-runtime`; to restore optional features, use `npm install --include=optional @gc_synapse/browser-runtime`.
+
+After installation, run:
+
+```sh
+npx browser-runtime-check
+```
+
+The check reports missing browser assets expected under the application's `/node_modules/` URL and server packages that cannot be resolved. `LanguageRuntime` and `PythonServer` default to that asset base; the host web server must expose those installed files there, or the caller must provide a different `modules` base URL. npm installation alone cannot configure the application's static-file routing.
+
+The Playwright Node package is installed with the optional features, but Chromium itself is a separate browser download. Install it when using the remote Browser service with `npx playwright install chromium`.
+
+Vivari is a host VM provider, not an implementation dependency of the adapter. Install exactly one provider in the host application with `npm install @vivari/core@1.14.2`, boot it in a cross-origin-isolated page, and pass that VM instance to `VivariRuntime`. Do not load a second Vivari kernel into the same page. Vivari iframe preview also requires its Service Worker to be supported and served by the host; StackBlitz WebContainers currently block the project Service Worker installation path.
+
+
 ## Run the product locally
 
 ### Start the complete product stack
@@ -202,7 +232,7 @@ npm run test:templates
 npm run verify:pack
 ```
 
-Browser integration tests additionally require Python Playwright and Chromium. Vivari tests additionally require the Vivari setup. `test:release` is the mandatory SDK/product release gate. `test:all` and `test:templates` remain the exhaustive conformance suite; automated React/Vue preview assertions still fail despite the bundled starter paths being manually verified in a real browser. This test discrepancy is reported separately and is not silently counted as a pass. Do not treat unavailable prerequisites as successful tests. The [release checklist](docs/public/RELEASING.md) covers npm publication and validation. The [GitHub setup guide](docs/GITHUB-SETUP.md) explains the initial upload to `SYNAPSE-DVSPC/browser-runtime` on `main`.
+Browser integration tests additionally require Python Playwright and Chromium. Vivari tests additionally require the Vivari setup. `test:release` is the mandatory SDK/product release gate and now verifies runtime assets and a clean full-feature consumer install. `test:all` and `test:templates` remain the exhaustive conformance suite; automated React/Vue preview assertions still fail despite the bundled starter paths being manually verified in a real browser. This test discrepancy is reported separately and is not silently counted as a pass. Do not treat unavailable prerequisites as successful tests. The [release checklist](docs/public/RELEASING.md) covers npm publication and validation. The [GitHub setup guide](docs/GITHUB-SETUP.md) explains the initial upload to `SYNAPSE-DVSPC/browser-runtime` on `main`.
 
 ## The journey
 
@@ -212,7 +242,7 @@ Browser Runtime is led by **[GC (`gc-ed-ship`)](https://github.com/gc-ed-ship)**
 
 ## Release status
 
-Browser Runtime `0.5.6` is published on npm as a pre-1.0 release. The registry currently reports both `latest` and `beta` dist-tags at `0.5.6`. Public APIs may change before `1.0`. For future releases, confirm package ownership and version availability, run the mandatory release gate, review automated conformance results alongside documented manual evidence, inspect the final tarball, and publish only from an authorized maintainer account.
+Browser Runtime `0.5.6` is the currently published npm version. `0.5.7` is the next source release candidate and has not been published; npm dist-tags remain at `0.5.6` until an authorized maintainer publishes it. Public APIs may change before `1.0`. For `0.5.7`, run the mandatory release gate, verify the full optional-dependency consumer install, review automated conformance alongside documented manual evidence, inspect the final tarball, and publish only from an authorized maintainer account.
 
 ## License
 

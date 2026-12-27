@@ -28,6 +28,7 @@ jobs:
           node-version: ${{ matrix.node-version }}
           cache: npm
       - run: npm ci
+      - run: npm run check:runtime-assets
       - run: npm run check:release
       - run: npm run typecheck
       - run: npm test

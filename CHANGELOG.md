@@ -2,6 +2,15 @@
 
 Notable user-facing changes are recorded here. Detailed engineering notes live in `docs/`.
 
+## 0.5.7 — 2026-12-27
+
+- Moved browser runtime feature assets, IDE editor assets, and remote-browser Node dependencies from development-only dependencies into npm optional dependencies. A normal install now includes them; `--omit=optional` deliberately installs the lightweight core only.
+- Added the `browser-runtime-check` CLI and runtime-asset verification for language engines, Monaco, xterm, Playwright and WebSocket assets.
+- Added clean packed-tarball checks for both a deliberately core-only install and the default full optional-feature install.
+- Documented that Vivari's `@vivari/core` remains a separately installed host provider, so an application owns one VM kernel.
+- Prepared `@gc_synapse/browser-runtime@0.5.7` as the next source release candidate. This commit does not publish to npm.
+
+
 ## 0.5.6 — 2026-12-26
 
 - Enabled user-triggered downloads inside the isolated IDE preview iframe, allowing browser-based tools such as conformance report exporters to download artifacts without removing the iframe sandbox.

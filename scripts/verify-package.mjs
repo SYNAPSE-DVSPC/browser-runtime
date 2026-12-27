@@ -34,7 +34,7 @@ try {
   for (const required of [
     'README.md', 'LICENSE', 'dist/index.js', 'dist/index.d.ts', 'dist/browser.js',
     'dist/vivari.js', 'types/browser-server.d.mts', 'types/agent-client.d.mts',
-    'server/browser-server.mjs', 'server/agent-client.mjs', 'docs/public/SECURITY.md',
+    'server/browser-server.mjs', 'server/agent-client.mjs', 'bin/browser-runtime-check.mjs', 'scripts/runtime-assets.mjs', 'docs/public/SECURITY.md',
   ]) {
     if (!files.has(required)) throw new Error(`npm tarball is missing ${required}`);
   }
@@ -67,17 +67,15 @@ try {
   const consumer = join(temp, 'consumer');
   await (await import('node:fs/promises')).mkdir(consumer);
   await writeFile(join(consumer, 'package.json'), JSON.stringify({ name: 'browser-runtime-consumer-check', private: true, type: 'module' }, null, 2));
-  runNpm(['install', '--dry-run=false', '--ignore-scripts', '--no-audit', '--no-fund', tarball, 'playwright', 'ws'], { cwd: consumer });
+  runNpm(['install', '--omit=optional', '--dry-run=false', '--ignore-scripts', '--no-audit', '--no-fund', tarball], { cwd: consumer });
 
   const smoke = `
     import { BrowserRuntime, VirtualFS, toolset } from '@gc_synapse/browser-runtime';
-    import { startBrowserServer } from '@gc_synapse/browser-runtime/browser-server';
-    import { connectAgent } from '@gc_synapse/browser-runtime/agent-client';
     import { VivariRuntime } from '@gc_synapse/browser-runtime/vivari';
     const fs = new VirtualFS(); fs.mkdir('/workspace'); fs.writeFile('/workspace/ok.txt', 'ok');
     if (fs.readText('/workspace/ok.txt') !== 'ok') throw new Error('VirtualFS smoke failed');
     if (typeof BrowserRuntime.create !== 'function' || typeof VivariRuntime !== 'function' ||
-        typeof toolset !== 'function' || typeof startBrowserServer !== 'function' || typeof connectAgent !== 'function') {
+        typeof toolset !== 'function') {
       throw new Error('package export smoke failed');
     }
     const runtime = await BrowserRuntime.create({ workspaceId: 'consumer-check' });
@@ -88,14 +86,10 @@ try {
 
   const typeSource = `
     import { BrowserRuntime, VirtualFS, type DevRuntime } from '@gc_synapse/browser-runtime';
-    import { startBrowserServer, type BrowserServerOptions } from '@gc_synapse/browser-runtime/browser-server';
-    import { connectAgent, type AgentBrowserClient } from '@gc_synapse/browser-runtime/agent-client';
-    const options: BrowserServerOptions = { production: true, origins: ['https://app.example'] };
     const create = BrowserRuntime.create;
     const fs = new VirtualFS();
     const runtime = null as unknown as DevRuntime;
-    const agent = Promise.resolve(null as unknown as AgentBrowserClient);
-    void [options, create, fs, runtime, agent, startBrowserServer, connectAgent];
+    void [create, fs, runtime];
   `;
   const sourcePath = join(consumer, 'consumer.mts');
   await writeFile(sourcePath, typeSource);

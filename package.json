@@ -1,6 +1,6 @@
 {
   "name": "@gc_synapse/browser-runtime",
-  "version": "0.5.6",
+  "version": "0.5.7",
   "type": "module",
   "license": "MIT",
   "author": "GC (@gc-ed-ship)",
@@ -22,7 +22,7 @@
   "scripts": {
     "build": "tsc && esbuild dist/index.js --bundle --format=esm --outfile=dist/browser.js",
     "typecheck": "tsc --noEmit",
-    "test": "npm run build && node --test tests/runtime.test.mjs",
+    "test": "npm run build && node --test tests/runtime.test.mjs tests/runtime-assets.test.mjs",
     "test:browser": "npm run build && python3 tests/browser.py",
     "test:upload": "python3 tests/upload.py",
     "test:integration": "npm run build && npm run test:upload && npm run test:preview-bridge && npm run test:ide-ui && npm run test:ide-api && npm run test:surfaces && npm run test:start-all && npm run test:package-source && npm run test:site && python3 tests/browser.py && python3 tests/ide.py && python3 tests/languages.py && python3 tests/python_server.py && python3 tests/remote_browser.py && python3 tests/devtools.py",
@@ -35,7 +35,7 @@
     "prepublishOnly": "npm run check:release && npm run typecheck && npm run test:release && npm run verify:pack",
     "browser": "node server/browser-server.mjs",
     "test:all": "npm run test && npm run test:integration && npm run test:templates && npm run test:vivari && npm run test:detector && npm run test:site",
-    "test:release": "npm run test && npm run test:integration && npm run test:vivari && npm run test:detector",
+    "test:release": "npm run test && npm run test:integration && npm run test:vivari && npm run test:detector && npm run check:runtime-assets && npm run verify:runtime-dependencies",
     "test:preview-bridge": "python3 tests/preview_bridge.py",
     "test:ide-ui": "python3 tests/ide_ui.py",
     "test:ide-api": "python3 tests/ide_api_bridge.py",
@@ -50,26 +50,16 @@
     "test:start-all": "python3 tests/start_all.py",
     "package:source": "python3 scripts/package-source.py --output ../browser-runtime-source.zip",
     "test:package-source": "python3 tests/package_source.py",
-    "check:release": "node scripts/check-release.mjs"
+    "check:release": "node scripts/check-release.mjs",
+    "check:runtime-assets": "node bin/browser-runtime-check.mjs",
+    "verify:runtime-dependencies": "node scripts/verify-runtime-dependencies.mjs"
   },
   "dependencies": {
     "sucrase": "^3.35.0"
   },
   "devDependencies": {
-    "@electric-sql/pglite": "^0.6.4",
-    "@ruby/3.4-wasm-wasi": "^2.10.1",
-    "@ruby/wasm-wasi": "^2.10.1",
-    "@xterm/addon-fit": "^0.10.0",
-    "@xterm/xterm": "^5.5.0",
     "esbuild": "^0.25.0",
-    "monaco-editor": "^0.52.2",
-    "playwright": "1.65.2",
-    "pyodide": "^314.0.8",
-    "sql.js": "^1.17.0",
-    "swipl-wasm": "^8.3.1",
-    "typescript": "~5.9.3",
-    "wasmoon": "^1.16.0",
-    "ws": "^8.23.4"
+    "typescript": "~5.9.3"
   },
   "files": [
     "dist",
@@ -84,7 +74,9 @@
     "scripts/setup-vivari.sh",
     "scripts/start-all.mjs",
     "CHANGELOG.md",
-    "SECURITY.md"
+    "SECURITY.md",
+    "bin",
+    "scripts/runtime-assets.mjs"
   ],
   "exports": {
     ".": {
@@ -119,18 +111,6 @@
   "engines": {
     "node": ">=22"
   },
-  "peerDependencies": {
-    "playwright": ">=1.49",
-    "ws": "^8.0.0"
-  },
-  "peerDependenciesMeta": {
-    "playwright": {
-      "optional": true
-    },
-    "ws": {
-      "optional": true
-    }
-  },
   "repository": {
     "type": "git",
     "url": "git+https://github.com/SYNAPSE-DVSPC/browser-runtime.git"
@@ -138,5 +118,22 @@
   "homepage": "https://browser-runtime.udoedimek3.workers.dev/",
   "bugs": {
     "url": "https://github.com/SYNAPSE-DVSPC/browser-runtime/issues"
+  },
+  "optionalDependencies": {
+    "@electric-sql/pglite": "^0.6.4",
+    "@ruby/3.4-wasm-wasi": "^2.10.1",
+    "@ruby/wasm-wasi": "^2.10.1",
+    "@xterm/addon-fit": "^0.10.0",
+    "@xterm/xterm": "^5.5.0",
+    "monaco-editor": "^0.52.2",
+    "playwright": "1.65.2",
+    "pyodide": "^314.0.8",
+    "sql.js": "^1.17.0",
+    "swipl-wasm": "^8.3.1",
+    "wasmoon": "^1.16.0",
+    "ws": "^8.23.4"
+  },
+  "bin": {
+    "browser-runtime-check": "./bin/browser-runtime-check.mjs"
   }
 }

@@ -26,6 +26,8 @@ The intended experience is not “select a framework logo and hope.” A workspa
 
 `BrowserRuntime` provides worker JavaScript execution, a virtual filesystem, a constrained pure-JavaScript npm client, a limited built-in API surface, HTTP preview ports and workspace snapshots. It is not full Node.js and does not offer an OS shell or hardened isolation.
 
+Its normal npm install also installs optional feature packages for the WASM language engines, IDE editor assets and remote-browser Node modules. Use `npm install --omit=optional` for an intentionally core-only install. Vivari remains a separately installed host provider so the page owns one VM kernel.
+
 `VivariRuntime` provides a VM-backed shell/process path, npm and preview/live-update integration. It is optional and its OS-level security boundary comes from the VM provider.
 
 `LanguageRuntime` executes single scripts in browser/WASM workers for Python, SQLite, PostgreSQL/PGlite, Lua, Ruby and Prolog. It is not a full package-managed toolchain for each language.

@@ -1,6 +1,6 @@
 import { RuntimeProcess } from './index.js';
 
-/** WASM language runtimes. `load` runs in a worker and returns run(code). Install the npm package you use. */
+/** WASM language runtimes. Feature packages are installed as optional dependencies by default; the host must serve their files from the configured module asset base. */
 export const languages: Record<string, { file: string; sample: string; load: string; module?: boolean }> = {
   python: { module: true, file: 'main.py', sample: 'print(sum(range(9)) + 6)\n', load: `const { loadPyodide } = await import(base + 'pyodide/pyodide.mjs');
     const py = await loadPyodide({ indexURL: base + 'pyodide/' });
