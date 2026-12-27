@@ -18,6 +18,17 @@ Use these settings:
 
 The site is plain HTML, CSS, JavaScript and static assets. A push that changes site/ can be deployed by Pages without building or publishing the SDK. Cloudflare Pages can also create preview deployments for changes before production.
 
+### Keep deployments independent in the monorepo
+
+By default, Cloudflare Pages starts a build for any repository change. After creating the project, open **Settings → Build → Build watch paths** and set:
+
+| Field | Value |
+|---|---|
+| Include paths | `site/*` |
+| Exclude paths | Leave empty |
+
+This makes the marketing-site project rebuild only when files under `site/` change. SDK-only changes elsewhere in the repository will not trigger a public website deployment.
+
 The documentation cards use version-pinned UNPKG URLs for files under docs/public/. Those links become live after browser-runtime@0.5.6 is published to npm. Deploy the marketing site after npm publication, or update the URL version to an already-published package version before deploying.
 
 ### Setup

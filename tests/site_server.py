@@ -357,6 +357,8 @@ class SiteServerTests(unittest.TestCase):
         self.assertIn('Content-Security-Policy:', headers)
         guide = (ROOT / 'docs' / 'SITE-HOSTING.md').read_text(encoding='utf-8')
         self.assertIn('Root directory (advanced) | site', guide)
+        self.assertIn('Include paths | `site/*`', guide)
+        self.assertIn('Build watch paths', guide)
 
 if __name__ == '__main__':
     unittest.main(verbosity=2)
