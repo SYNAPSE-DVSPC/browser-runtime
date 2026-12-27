@@ -6,7 +6,7 @@ Notable user-facing changes are recorded here. Detailed engineering notes live i
 
 - Enabled user-triggered downloads inside the isolated IDE preview iframe, allowing browser-based tools such as conformance report exporters to download artifacts without removing the iframe sandbox.
 - Kept download permission scoped to the existing sandboxed preview; scripts, forms and popups remain separately controlled.
-- Prepared the release metadata and documentation for the `SYNAPSE-DVSPC/browser-runtime` repository.
+- Published as `@gc_synapse/browser-runtime@0.5.6`; the npm registry reports both `latest` and `beta` dist-tags at `0.5.6`.
 - Known limitation: React and Vue IDE starter previews in Browser Runtime mode remain unqualified; automated Chromium starts their servers but does not render their preview frames. Svelte and Solid passed the same template run. This does not block the SDK/product beta gate and is reported separately.
 
 ## 0.5.5

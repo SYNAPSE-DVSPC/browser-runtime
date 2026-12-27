@@ -27,7 +27,7 @@ The [public website](https://browser-runtime.udoedimek3.workers.dev/) is a stand
 
 ## Quick start
 
-Install the SDK after its public npm release:
+Install the published SDK:
 
 ```sh
 npm install @gc_synapse/browser-runtime@beta
@@ -200,7 +200,7 @@ npm run test:templates
 npm run verify:pack
 ```
 
-Browser integration tests additionally require Python Playwright and Chromium. Vivari tests additionally require the Vivari setup. `test:release` is the mandatory SDK/product release gate. `test:all` and `test:templates` remain the exhaustive conformance suite; known React/Vue IDE preview failures are reported separately and are not silently counted as passes. Do not treat unavailable prerequisites as successful tests. The [release checklist](docs/public/RELEASING.md) covers npm publication and validation. The [GitHub setup guide](docs/GITHUB-SETUP.md) explains the initial upload to `SYNAPSE-DVSPC/browser-runtime` on `main`.
+Browser integration tests additionally require Python Playwright and Chromium. Vivari tests additionally require the Vivari setup. `test:release` is the mandatory SDK/product release gate. `test:all` and `test:templates` remain the exhaustive conformance suite; automated React/Vue preview assertions still fail despite the bundled starter paths being manually verified in a real browser. This test discrepancy is reported separately and is not silently counted as a pass. Do not treat unavailable prerequisites as successful tests. The [release checklist](docs/public/RELEASING.md) covers npm publication and validation. The [GitHub setup guide](docs/GITHUB-SETUP.md) explains the initial upload to `SYNAPSE-DVSPC/browser-runtime` on `main`.
 
 ## The journey
 
@@ -210,7 +210,7 @@ Browser Runtime is led by **[GC (`gc-ed-ship`)](https://github.com/gc-ed-ship)**
 
 ## Release status
 
-Browser Runtime `0.5.6` is a pre-1.0 beta candidate. Public APIs may change before 1.0. The intended npm publication uses the `beta` dist-tag, not `latest`. Confirm npm package ownership and version availability, run the mandatory release gate, review the separately reported template-conformance results and documented React/Vue limitation, inspect the final tarball, and publish only from an authorized maintainer account.
+Browser Runtime `0.5.6` is published on npm as a pre-1.0 release. The registry currently reports both `latest` and `beta` dist-tags at `0.5.6`. Public APIs may change before `1.0`. For future releases, confirm package ownership and version availability, run the mandatory release gate, review automated conformance results alongside documented manual evidence, inspect the final tarball, and publish only from an authorized maintainer account.
 
 ## License
 
