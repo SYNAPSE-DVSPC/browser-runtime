@@ -97,8 +97,8 @@ class SiteServerTests(unittest.TestCase):
         lock = json.loads((ROOT / 'package-lock.json').read_text(encoding='utf-8'))
         requirements = (ROOT / 'requirements-test.txt').read_text(encoding='utf-8').splitlines()
         python_pin = next(line.split('==', 1)[1] for line in requirements if line.startswith('playwright=='))
-        self.assertEqual(package['devDependencies']['playwright'], python_pin)
-        self.assertEqual(lock['packages']['']['devDependencies']['playwright'], python_pin)
+        self.assertEqual(package['optionalDependencies']['playwright'], python_pin)
+        self.assertEqual(lock['packages']['']['optionalDependencies']['playwright'], python_pin)
         self.assertEqual(lock['packages']['node_modules/playwright']['version'], python_pin)
         self.assertEqual(lock['packages']['node_modules/playwright-core']['version'], python_pin)
 
