@@ -281,7 +281,7 @@ class SiteServerTests(unittest.TestCase):
 
     def test_site_stylesheet_does_not_request_a_csp_blocked_data_stylesheet(self):
         origin = f'http://127.0.0.1:{self.site_port}'
-        _, css, _ = self.fetch(origin, '/site/assets/site.css')
+        _, css, _ = self.fetch(origin, '/assets/site.css')
         self.assertNotIn(b'data:text/css', css)
 
     def test_playground_preview_uses_request_ids_instead_of_retransferring_message_ports(self):
