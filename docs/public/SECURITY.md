@@ -16,9 +16,9 @@ Do not execute untrusted customer projects in a browser origin that contains app
 
 ## Hosted remote browser requirements
 
-Production mode requires an application-supplied per-session `authenticate()` callback, an explicit origin allowlist, a network-enforcing `egressProxy`, and loopback binding behind a TLS-terminating reverse proxy. The egress proxy must block loopback, private, link-local, reserved and cloud-metadata destinations; resolve and validate destination addresses; revalidate redirects; restrict WebSocket egress; and prevent direct network bypass.
+Production mode requires an application-supplied per-session `authenticate()` callback, an explicit origin allowlist, and loopback binding behind a TLS-terminating reverse proxy. `startBrowserServer()` creates a package-managed loopback egress proxy automatically. It validates each HTTP request, HTTPS CONNECT tunnel and WebSocket upgrade using resolved IP addresses, rejects private/reserved/metadata destinations, and connects to the IP it validated so redirects and DNS changes cannot move an approved hostname to a private address.
 
-The in-process Playwright route is defense in depth. It is not the SSRF boundary. Service workers are blocked while request interception is enabled, but the external network boundary remains mandatory.
+The package-managed proxy is the browser's application-layer egress boundary, not an OS sandbox. Production hosts must also enforce outbound network policy so Chromium cannot make direct connections around the proxy, and must isolate the browser process/container and enforce CPU, memory, process and execution limits. Service workers are disabled in the browser context.
 
 Use one isolated container/VM per trust boundary and enforce CPU, memory, process, storage, concurrency and execution-time limits outside this package. `maxSessions`, `maxConnections`, `maxPendingCommands` and `maxPagesPerSession` are application limits, not substitutes for operating-system quotas.
 
@@ -36,7 +36,7 @@ Browser pages, console logs, network details, screenshots and file contents are 
 - The Vivari path guard applies to adapter file operations, not arbitrary shell commands. The VM must provide the actual filesystem boundary.
 - WASM runtime state and database state are not included in `BrowserRuntime` snapshots.
 - Remote browser CPU, memory and process enforcement is delegated to the hosting platform.
-- The remote browser must not be exposed to untrusted multi-tenant workloads unless the external authentication, network egress and sandbox controls are deployed and verified.
+- The remote browser must not be exposed to untrusted multi-tenant workloads unless the authentication gateway, package-managed egress proxy, host-level outbound network policy and container/VM isolation controls are deployed and verified.
 
 
 ## Local IDE upload endpoint

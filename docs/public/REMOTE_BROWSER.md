@@ -1,6 +1,6 @@
 # Remote browser
 
-The remote browser runs Chromium on a Node.js host and exposes control over an authenticated WebSocket. The browser context is isolated per authenticated connection. Service workers are blocked when Playwright request interception is enabled.
+The remote browser runs Chromium on a Node.js host and exposes control over an authenticated WebSocket. The browser context is isolated per authenticated connection. Service workers are disabled, and browser HTTP(S)/WebSocket traffic is routed through the package-managed egress proxy.
 
 ## Local development
 
@@ -26,7 +26,7 @@ Hosted deployments must use `startBrowserServer()` with:
 - explicit CPU, memory, process, session, storage and execution limits supplied by the host/container platform;
 - authentication failure throttling (`maxAuthFailuresPerAddress` and `authFailureWindowMs`) plus equivalent rate limits at the trusted authentication gateway.
 
-Production mode refuses to start without the authentication callback, egress proxy and origin allowlist. It also refuses `allowPrivate: true` and non-loopback binding.
+Production mode refuses to start without the authentication callback and origin allowlist; the package-managed egress proxy starts automatically. It also refuses `allowPrivate: true` and non-loopback binding.
 
 ```js
 import { startBrowserServer } from 'browser-runtime/browser-server';
@@ -63,7 +63,7 @@ The old shared `stateFile` option is rejected because it could share login state
 
 - This server is not a complete remote desktop product.
 - No audio, camera/microphone, extensions or WebAuthn/passkey support is promised.
-- Browser-level request interception is not a complete network isolation boundary.
+- Browser-level request interception is not the network security boundary. Enforce a host/container egress policy as well; this package does not provide OS-level network isolation.
 - This package does not itself provide container CPU/memory/process enforcement.
 - Treat page content, logs, screenshots and browser evaluations as untrusted data for any connected agent.
 

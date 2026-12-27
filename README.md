@@ -212,7 +212,7 @@ The automated Chromium template-conformance job still reports failures for these
 
 Browser workers share the security context of their origin and can access browser worker APIs and network surfaces. The SDK is **not a hardened multi-tenant sandbox**. Run untrusted customer code only in a separately isolated VM/container/provider with enforced resource limits, per-user isolation and network egress policy. A dedicated preview origin reduces exposure but does not create OS isolation.
 
-The local IDE upload endpoint is for loopback development. The preview `postMessage` bridge is scoped to the active frame/session; it is not production authentication. The remote browser production path requires explicit per-session authentication, origin allowlisting and an egress proxy that blocks private, link-local and metadata destinations.
+The local IDE upload endpoint is for loopback development. The preview `postMessage` bridge is scoped to the active frame/session; it is not production authentication. The remote browser production path requires explicit per-session authentication and origin allowlisting. It creates a package-managed egress proxy that checks HTTP, HTTPS CONNECT and WebSocket destinations; the hosting environment must additionally prevent direct network egress and provide container/VM isolation and resource limits.
 
 Read [the security model](docs/public/SECURITY.md) before deploying.
 

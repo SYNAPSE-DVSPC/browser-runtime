@@ -148,8 +148,7 @@ export async function startBrowserServer({
     async close() {
       for (const client of wss.clients) client.close(1001, 'server shutting down');
       await new Promise(resolve => wss.close(resolve));
-      await browser.close();
-      await networkProxy.close();
+      try { await browser.close(); } finally { await networkProxy.close(); }
     },
   };
 }
