@@ -40,7 +40,9 @@ for (const file of ['README.md', 'CONTRIBUTING.md', 'docs/public/OVERVIEW.md', '
   if (!content.includes('gc-ed-ship') || !content.includes('SYNAPSE-DVSPC')) {
     errors.push(`${file} must include the project lead and organization references.`);
   }
-  if (content.includes('gc_synapse')) errors.push(`${file} still contains the old GitHub identity gc_synapse.`);
+  if (/github\\.com\\/gc_synapse|\\bGC\\s*\\(gc_synapse\\)/i.test(content)) {
+    errors.push(`${file} still attributes the project to the old GitHub identity gc_synapse.`);
+  }
 }
 const ci = fs.readFileSync(path.join(root, '.github/workflows/ci.yml'), 'utf8');
 if (!/node-version: \[22, 24, 26\]/.test(ci)) errors.push('CI must test the supported Node LTS matrix: 22, 24 and 26.');
