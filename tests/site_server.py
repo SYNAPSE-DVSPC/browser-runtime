@@ -360,5 +360,14 @@ class SiteServerTests(unittest.TestCase):
         self.assertIn('Include paths | `site/*`', guide)
         self.assertIn('Build watch paths', guide)
 
+    def test_ide_server_routes_the_standalone_public_site_without_shadowing_vivari_assets(self):
+        ide = (ROOT / 'ide' / 'serve.py').read_text(encoding='utf-8')
+        self.assertIn("'/product.html': 'product.html'", ide)
+        self.assertIn("os.path.join(ROOT, 'site', public_site_pages[p])", ide)
+        self.assertIn("asset_name in {'site.css', 'site.js', 'favicon.svg', 'social-card.svg', 'social-card.png'}", ide)
+        self.assertIn("os.path.join(ROOT, 'site', 'assets', asset_name)", ide)
+        self.assertIn("vm = p.startswith(('/assets/', '/vendor/', '/vivari/'))", ide)
+        self.assertIn("self.directory = os.path.join(ROOT, '.vivari') if vm else ROOT", ide)
+
 if __name__ == '__main__':
     unittest.main(verbosity=2)

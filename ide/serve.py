@@ -320,6 +320,30 @@ class H(http.server.SimpleHTTPRequestHandler):
             self.directory = os.path.join(ROOT, '.vivari', 'preview')
             return super().translate_path(path)
         p = urlsplit(path).path
+        public_site_pages = {
+            '/': 'index.html',
+            '/index.html': 'index.html',
+            '/product.html': 'product.html',
+            '/journey.html': 'journey.html',
+            '/team.html': 'team.html',
+            '/security.html': 'security.html',
+            '/docs.html': 'docs.html',
+            '/404.html': '404.html',
+        }
+        if p in public_site_pages:
+            site_page = os.path.join(ROOT, 'site', public_site_pages[p])
+            if os.path.isfile(site_page):
+                return site_page
+            if p == '/':
+                playground_page = os.path.join(ROOT, 'playground', 'index.html')
+                if os.path.isfile(playground_page):
+                    return playground_page
+        if p.startswith('/assets/'):
+            asset_name = os.path.basename(p)
+            if asset_name in {'site.css', 'site.js', 'favicon.svg', 'social-card.svg', 'social-card.png'}:
+                site_asset = os.path.join(ROOT, 'site', 'assets', asset_name)
+                if os.path.isfile(site_asset):
+                    return site_asset
         vm = p.startswith(('/assets/', '/vendor/', '/vivari/')) or p == '/sw.js'
         self.directory = os.path.join(ROOT, '.vivari') if vm else ROOT
         return super().translate_path(p[7:] if p.startswith('/vivari/') else path)
