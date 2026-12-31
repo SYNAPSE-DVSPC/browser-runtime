@@ -102,7 +102,7 @@ try:
         }""", timeout=150000)
         # Match tests/ide.py: the Ready label alone does not prove the Vivari
         # shell has emitted its prompt and is accepting commands.
-        pg.wait_for_function("() => Array.from({length:window.term?.buffer?.active?.length || 0},(_,i)=>window.term.buffer.active.getLine(i).translateToString(true)).join('\\\\n').includes('vanilla
+        pg.wait_for_function("() => Array.from({length:window.term?.buffer?.active?.length || 0},(_,i)=>window.term.buffer.active.getLine(i).translateToString(true)).some(line => line.includes('vanilla'))", timeout=30000)
         uploaded = pg.evaluate("agent.call('upload_files',{files:[{path:'agent-upload/src/Agent.jsx',content:'export default function Agent(){ return <h1>agent upload</h1> }'},{path:'agent-upload/public/asset.bin',contentBase64:'AAEC/w=='}]})")
         pg.wait_for_function("async () => (await rt.readText('agent-upload/src/Agent.jsx')).includes('agent upload')")
         check('IDE AI agent uploads nested source and binary files through HTTP endpoint', uploaded['filesWritten'] == 2 and uploaded['bytesWritten'] > 0, uploaded)
@@ -132,14 +132,14 @@ try:
                 upload_logs = pg.evaluate("agent.call('logs',{source:'upload',limit:20})")
                 check('IDE file picker uploads into current workspace', False, {'status': picker_status, 'uploadLogs': upload_logs})
         pg.click('#run')
-        pg.wait_for_function("() => Array.from({length:window.term?.buffer?.active?.length || 0},(_,i)=>window.term.buffer.active.getLine(i).translateToString(true)).join('\\\\n').includes('Preparing Vivari npm package manager…')", timeout=30000)
-        pg.wait_for_function("() => Array.from({length:window.term?.buffer?.active?.length || 0},(_,i)=>window.term.buffer.active.getLine(i).translateToString(true)).join('\\\\n').includes('ready. Installing project dependencies')", timeout=150000)
+        pg.wait_for_function("() => Array.from({length:window.term?.buffer?.active?.length || 0},(_,i)=>window.term.buffer.active.getLine(i).translateToString(true)).join(' ').includes('Preparing Vivari npm package manager…')", timeout=30000)
+        pg.wait_for_function("() => Array.from({length:window.term?.buffer?.active?.length || 0},(_,i)=>window.term.buffer.active.getLine(i).translateToString(true)).join(' ').includes('ready. Installing project dependencies')", timeout=150000)
         v = pg.frame_locator('#view iframe')
         try:
             v.get_by_text('Count 0').wait_for(timeout=150000)
         except Exception as error:
             try:
-                terminal_tail = pg.evaluate("() => Array.from({length:window.term?.buffer?.active?.length || 0},(_,i)=>window.term.buffer.active.getLine(i).translateToString(true)).join('\\\\n')")[-10000:]
+                terminal_tail = pg.evaluate("() => Array.from({length:window.term?.buffer?.active?.length || 0},(_,i)=>window.term.buffer.active.getLine(i).translateToString(true)).join(' ')")[-10000:]
             except Exception as diagnostic_error:
                 terminal_tail = f'<terminal unavailable: {diagnostic_error}>'
             try:
