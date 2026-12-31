@@ -112,6 +112,8 @@ test('configuration validation rejects unsafe paths, commands, schemas and plain
   await assert.rejects(resolveRuntimeConfig(source({ 'browser-runtime.config.json': JSON.stringify({ commands: { dev: 'vite\nrm -rf /' } }) })), /single-line command/);
   await assert.rejects(resolveRuntimeConfig(source({ 'browser-runtime.config.json': JSON.stringify({ environment: { secrets: { API_KEY: 'plaintext-secret' } } }) })), /secret:\/\//);
   await assert.rejects(resolveRuntimeConfig(source({}), { configFile: '../outside.yml' }), /invalid project configuration path/);
+  await assert.rejects(resolveRuntimeConfig(source({ 'browser-runtime.config.json': JSON.stringify({ production: { output: '../outside' } }) })), /invalid project configuration path/);
+  await assert.rejects(resolveRuntimeConfig(source({ 'browser-runtime.config.json': JSON.stringify({ deployment: { build: { output: 'C:\\outside' } } }) })), /invalid project configuration path/);
   await assert.rejects(resolveRuntimeConfig(source({}), { configFile: 'missing.yml' }), /not found/);
 });
 

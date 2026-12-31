@@ -62,6 +62,29 @@ A request timeout rejects that request only; it does not terminate the server pr
 
 Capabilities are intentionally not assumed to exist on every backend. The worker engine uses start-time filesystem snapshots; conflicting writes to the same path are rejected rather than silently overwritten, but a running process does not observe arbitrary live changes from other processes.
 
+## Configured project lifecycle
+
+Resolve `.synapse/project.yml` or `browser-runtime.config.*` first, then pass the normalized plan to `createRuntimeLifecycle(provider, plan)`. The exported `RuntimeLifecycleProvider` contract is implemented structurally by BrowserRuntime, VivariRuntime and compatible host adapters.
+
+```ts
+import { BrowserRuntime, createRuntimeLifecycle } from '@gc_synapse/browser-runtime';
+
+const runtime = await BrowserRuntime.create();
+const plan = await runtime.resolveConfig();
+const lifecycle = createRuntimeLifecycle(runtime, plan);
+const install = await lifecycle.install();
+if (install.status !== 'completed') throw new Error(install.stderr);
+const preview = await lifecycle.start('development');
+console.log(preview.url, lifecycle.state);
+await preview.stop();
+await lifecycle.dispose();
+await runtime.dispose();
+```
+
+Use `build()` and `test()` for one-shot commands. Use `start('production', { build: true })` to build before production startup, or `{ install: true }` to install before startup. Startup publishes separate `process-started`, `server-listening`, `health-checking`, `routes-verified` and `ready` phases. `lifecycle.state.verification` separately tracks process start, port listening, HTTP health, routes, browser load, application mount and console checks; the latter browser checks remain `not-run` until a browser automation adapter executes them. Builds verify the configured output directory when the provider supports workspace listing. Returned sessions expose the live process and its stdout/stderr streams; `stop()` cancels the service. An AbortSignal cancels one-shot tasks and startup, and disposing the controller cancels/awaits active work without disposing the provider.
+
+The controller does not own the provider and does not deploy infrastructure. It reports advertised capabilities and configured capability gaps. Browser-mount and console-error checks require a separate browser automation adapter; HTTP health checks are not a substitute.
+
 ## VivariRuntime
 
 Install and boot the host provider separately, then construct the adapter:

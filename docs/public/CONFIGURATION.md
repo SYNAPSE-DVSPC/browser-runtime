@@ -31,12 +31,9 @@ runtime:
   environment: node
   version: "22"
   packageManager: auto
-  capabilities:
-    - browser-preview
-    - persistent-filesystem
 
 commands:
-  install: npm ci
+  install: npm install
   dev: npm run dev
   build: npm run build
   start: npm run start
@@ -159,6 +156,37 @@ The coordinator watches workspace mutations, debounces changes, tracks relative 
 Built-in stylesheet HMR replaces matching linked CSS assets. JavaScript and TypeScript changes trigger a full reload unless a registered `HMRAdapter` returns `true`. An adapter must return true only after it has actually applied the update and kept the preview consistent. This release does not claim built-in React Fast Refresh, Vue HMR, or Svelte HMR adapters.
 
 BrowserRuntime-owned HMR managers are closed when their runtime is disposed. The first-party Browser Runtime IDE uses a scoped MessagePort bridge for its isolated preview and falls back to a full reload when no safe in-place update is available.
+
+## Executing the resolved plan
+
+The resolver only reads and validates configuration. To execute the plan, create a lifecycle controller with a compatible process/preview provider:
+
+```ts
+import { BrowserRuntime, createRuntimeLifecycle } from '@gc_synapse/browser-runtime';
+
+const runtime = await BrowserRuntime.create({ workspaceId: 'storefront' });
+const plan = await runtime.resolveConfig();
+const lifecycle = createRuntimeLifecycle(runtime, plan);
+
+const install = await lifecycle.install();
+if (install.status !== 'completed') throw new Error(install.stderr);
+
+const preview = await lifecycle.start('development');
+console.log(preview.url, lifecycle.state.phase);
+preview.process.stdout.subscribe(chunk => console.log(chunk));
+
+await preview.stop();
+await lifecycle.dispose();
+await runtime.dispose();
+```
+
+Available operations are `install()`, `build()`, `test()`, `start('development')`, `start('production', { build: true })`, `stop()`, and `restart()`. Starting can optionally run installation first with `{ install: true }`. It waits for the configured port, retries the health check, and checks the configured verification routes before reporting `ready`. A successful build also checks that the configured `production.output` (or deployment build output) contains files when the provider exposes `list()`; an unavailable listing capability is reported as a warning, while a missing/empty output fails the build result. Process output remains available through the returned process streams.
+
+The controller accepts BrowserRuntime, VivariRuntime, or another provider implementing the exported `RuntimeLifecycleProvider` contract. It does not own or dispose the provider. Capability declarations in the project config are compared with the provider's advertised capability IDs; missing capabilities are reported in lifecycle state and are not silently granted. Lifecycle state reports `processStarted`, `serverListening`, health-check and route-check status separately. `browserLoaded`, `applicationMounted` and `consoleErrors` remain `not-run` without a browser automation adapter; the corresponding warnings are exposed instead of treating an HTTP response as proof of a rendered app.
+
+Commands are tokenized into an executable and argument vector. Shell operators, command substitution, redirects and environment expansion are rejected by this controller; a provider may impose further command restrictions. BrowserRuntime is browser-worker execution with bounded process lifetimes and a limited Node-compatible surface; providers with native process spawning (such as a configured Vivari VM) can run broader project toolchains.
+
+HTTP health and route checks do not prove that the application mounted in a browser or that the browser console is error-free. When those checks are requested without a browser automation adapter, lifecycle state includes explicit warnings.
 
 ## Security and execution boundary
 

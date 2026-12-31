@@ -19,6 +19,7 @@ export * from './vfs.js';
 export * from './engine.js';
 export * from './hmr.js';
 export * from './runtime-config.js';
+export * from './lifecycle.js';
 
 export type Status = 'running' | 'completed' | 'failed' | 'cancelled' | 'timeout';
 export interface Diagnostic { code: 'unsupported-capability' | 'runtime-error' | 'timeout' | 'resource-limit' | 'workspace-conflict'; message: string }

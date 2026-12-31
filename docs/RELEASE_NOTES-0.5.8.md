@@ -16,6 +16,12 @@ New SDK surface:
 
 See [External Project Configuration](public/CONFIGURATION.md) for file formats, schema identifiers, examples, precedence, and security boundaries.
 
+## Configured execution lifecycle
+
+Added `RuntimeLifecycleController` and `createRuntimeLifecycle(provider, plan)`. The controller consumes the normalized `.synapse` execution plan and exposes install, build, test, development start, production start, stop and restart operations. It publishes staged lifecycle state (`process-started`, `server-listening`, `health-checking`, `routes-verified`, `ready`), preserves process stdout/stderr streams, accepts AbortSignal cancellation, waits for the configured port and checks health/verification routes before reporting readiness. The state keeps browser load, application mount and console checks distinct and marks them `not-run` without a browser automation adapter. Successful builds verify configured output directories when the provider exposes workspace listing; missing or empty output is a failed build result. Lifecycle phases and verification state distinguish process start, port listening, HTTP health and routes from browser load/mount/console stages that are still `not-run` without browser automation.
+
+The provider boundary is structural: BrowserRuntime, VivariRuntime and compatible host adapters can be passed directly. Lifecycle state reports provider capabilities and configured capability gaps. The controller cancels/awaits active commands and services on disposal, supports stop/restart and recovery after unexpected service exits, but does not dispose the provider or perform infrastructure deployment. Browser mount and console-error checks remain browser-automation responsibilities; HTTP checks do not claim to verify either.
+
 ## HMR foundation rewrite
 
 This release adds a framework-neutral HMR coordinator and a first-party isolated-preview bridge:
@@ -50,7 +56,7 @@ Verified in the S.TERM workspace:
 
 - `npm run typecheck` — passed.
 - `npm run build` — passed.
-- `npm test` — 58/58 tests passed.
+- `npm test` — 71/71 tests passed.
 - `npm run test:detector` — 17/17 tests passed.
 - `npm run test:ide-ui` — all checks passed.
 - `npm run test:preview-bridge` — passed.
@@ -59,7 +65,7 @@ Verified in the S.TERM workspace:
 - `npm run check:runtime-assets` — all documented optional feature assets passed.
 - `npm run verify:runtime-dependencies` — passed.
 - Upload, IDE API, source archive, site-server (32 checks), and diff whitespace checks — passed.
-- `npm run verify:pack` — passed for `@gc_synapse/browser-runtime@0.5.8`; the 334,130-byte / 73-file tarball passed clean Node imports, core runtime smoke and strict TypeScript consumer checks.
+- `npm run verify:pack` — passed for `@gc_synapse/browser-runtime@0.5.8`; the latest verified 0.5.8 tarball passed clean Node imports, core runtime smoke and strict TypeScript consumer checks.
 
 ### Browser test environment limitation
 
@@ -67,4 +73,4 @@ The S.TERM image did not include Python Playwright or the system browser librari
 
 ## Release status
 
-This is an unreleased 0.5.8 implementation commit. It has not been published to npm. The complete release gate, browser compatibility matrix, framework-specific HMR adapters, MCP tool surface, and provider lifecycle execution remain outstanding.
+This is an unreleased 0.5.8 implementation commit. It has not been published to npm. The complete release gate, browser compatibility matrix, framework-specific HMR adapters and MCP tool surface remain outstanding. Provider-backed command lifecycle APIs are now implemented, but deployment provisioning and production artifact verification remain future work.

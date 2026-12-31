@@ -113,6 +113,10 @@ function optionalString(value: unknown, field: string, max = 256): string | unde
   }
   return value.trim();
 }
+function optionalProjectPath(value: unknown, field: string): string | undefined {
+  const path = optionalString(value, field, 512);
+  return path === undefined ? undefined : cleanRelativePath(path);
+}
 function optionalPort(value: unknown): number | undefined {
   if (value === undefined) return undefined;
   if (!Number.isInteger(value) || (value as number) < 1 || (value as number) > 65535) throw new Error('preview.port must be an integer between 1 and 65535');
@@ -150,7 +154,7 @@ function validateDeployment(value: unknown): RuntimeConfigDocument['deployment']
     ...(optionalString(value.region, 'deployment.region') ? { region: optionalString(value.region, 'deployment.region') } : {}),
     ...(Object.keys(build).length ? { build: {
       ...(command(build.command, 'deployment.build.command') ? { command: command(build.command, 'deployment.build.command') } : {}),
-      ...(optionalString(build.output, 'deployment.build.output', 512) ? { output: optionalString(build.output, 'deployment.build.output', 512) } : {}),
+      ...(optionalProjectPath(build.output, 'deployment.build.output') ? { output: optionalProjectPath(build.output, 'deployment.build.output') } : {}),
     } } : {}),
     ...(Object.keys(start).length ? { start: { ...(command(start.command, 'deployment.start.command') ? { command: command(start.command, 'deployment.start.command') } : {}) } } : {}),
     ...(Object.keys(healthcheck).length ? { healthcheck: {
@@ -297,7 +301,7 @@ export async function resolveRuntimeConfig(source: RuntimeConfigSource, options:
       ...(productionMode !== undefined ? { mode: productionMode } : {}),
       ...(command(productionConfig.build, 'build') ? { build: command(productionConfig.build, 'build') } : commands.build ? { build: commands.build } : {}),
       ...(command(productionConfig.start, 'start') ? { start: command(productionConfig.start, 'start') } : commands.start ? { start: commands.start } : {}),
-      ...(optionalString(productionConfig.output, 'production.output', 512) ? { output: optionalString(productionConfig.output, 'production.output', 512) } : {}),
+      ...(optionalProjectPath(productionConfig.output, 'production.output') ? { output: optionalProjectPath(productionConfig.output, 'production.output') } : {}),
     } } : {}),
     ...(Object.keys(deploymentConfig).length ? { deployment } : {}),
     environment: { required, secrets },

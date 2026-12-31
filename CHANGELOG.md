@@ -7,6 +7,7 @@ Notable user-facing changes are recorded here. Detailed engineering notes live i
 - Added a configuration resolver for SYNAPSE `.synapse/project.yml` and native Browser Runtime YAML/JSON configuration.
 - Added normalized, provenance-aware execution plans covering commands, runtime, preview, production, deployment, environment references and verification.
 - Added a framework-neutral HMR coordinator with debounced workspace watching, reverse dependency tracking, versioned MessagePort transport and a safe reload fallback.
+- Added `RuntimeLifecycleController` / `createRuntimeLifecycle` to run configured install/build/test commands and start, stop or restart development/production services through BrowserRuntime, VivariRuntime or compatible providers. Startup checks ports, health endpoints and configured routes, supports AbortSignal cancellation, and reports provider capability gaps.
 - Added built-in linked-stylesheet HMR and connected the first-party isolated IDE preview to the HMR bridge.
 - Audited the SDK compiler path and added a regression for boolean properties in TypeScript object literals; the SDK uses Sucrase AST transforms rather than the regex-based transformer found in a separate preview path.
 - Added focused configuration and HMR regression tests. Full release validation remains pending.

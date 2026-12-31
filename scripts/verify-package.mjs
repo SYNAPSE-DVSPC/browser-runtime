@@ -70,26 +70,32 @@ try {
   runNpm(['install', '--omit=optional', '--dry-run=false', '--ignore-scripts', '--no-audit', '--no-fund', tarball], { cwd: consumer });
 
   const smoke = `
-    import { BrowserRuntime, VirtualFS, toolset } from '@gc_synapse/browser-runtime';
+    import { BrowserRuntime, VirtualFS, toolset, createRuntimeLifecycle } from '@gc_synapse/browser-runtime';
     import { VivariRuntime } from '@gc_synapse/browser-runtime/vivari';
     const fs = new VirtualFS(); fs.mkdir('/workspace'); fs.writeFile('/workspace/ok.txt', 'ok');
     if (fs.readText('/workspace/ok.txt') !== 'ok') throw new Error('VirtualFS smoke failed');
     if (typeof BrowserRuntime.create !== 'function' || typeof VivariRuntime !== 'function' ||
-        typeof toolset !== 'function') {
+        typeof toolset !== 'function' || typeof createRuntimeLifecycle !== 'function') {
       throw new Error('package export smoke failed');
     }
     const runtime = await BrowserRuntime.create({ workspaceId: 'consumer-check' });
+    const plan = await runtime.resolveConfig();
+    const lifecycle = createRuntimeLifecycle(runtime, plan);
+    if (lifecycle.state.phase !== 'idle') throw new Error('lifecycle initial state smoke failed');
+    await lifecycle.dispose();
     await runtime.dispose();
     console.log('consumer imports and core runtime smoke passed');
   `;
   run(process.execPath, ['--input-type=module', '-e', smoke], { cwd: consumer });
 
   const typeSource = `
-    import { BrowserRuntime, VirtualFS, type DevRuntime } from '@gc_synapse/browser-runtime';
+    import { BrowserRuntime, VirtualFS, createRuntimeLifecycle, type DevRuntime, type RuntimeLifecycleProvider } from '@gc_synapse/browser-runtime';
     const create = BrowserRuntime.create;
     const fs = new VirtualFS();
     const runtime = null as unknown as DevRuntime;
-    void [create, fs, runtime];
+    const provider = runtime as RuntimeLifecycleProvider;
+    const lifecycle = createRuntimeLifecycle(provider, null as never);
+    void [create, fs, runtime, lifecycle];
   `;
   const sourcePath = join(consumer, 'consumer.mts');
   await writeFile(sourcePath, typeSource);

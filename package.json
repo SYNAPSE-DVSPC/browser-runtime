@@ -22,7 +22,7 @@
   "scripts": {
     "build": "tsc && esbuild dist/index.js --bundle --format=esm --outfile=dist/browser.js",
     "typecheck": "tsc --noEmit",
-    "test": "npm run build && node --test tests/runtime.test.mjs tests/runtime-assets.test.mjs tests/egress-proxy.test.mjs tests/runtime-config.test.mjs tests/hmr.test.mjs",
+    "test": "npm run build && node --test tests/runtime.test.mjs tests/runtime-assets.test.mjs tests/egress-proxy.test.mjs tests/runtime-config.test.mjs tests/hmr.test.mjs tests/lifecycle.test.mjs",
     "test:browser": "npm run build && python3 tests/browser.py",
     "test:upload": "python3 tests/upload.py",
     "test:integration": "npm run build && npm run test:upload && npm run test:preview-bridge && npm run test:ide-ui && npm run test:ide-api && npm run test:surfaces && npm run test:start-all && npm run test:package-source && npm run test:site && python3 tests/browser.py && python3 tests/ide.py && python3 tests/languages.py && python3 tests/python_server.py && python3 tests/remote_browser.py && python3 tests/devtools.py",
