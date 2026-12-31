@@ -1,8 +1,8 @@
-# Upload Browser Runtime to GitHub
+# Initial GitHub setup (historical guide)
 
 Canonical repository: <https://github.com/SYNAPSE-DVSPC/browser-runtime>
 
-The repository is intended to use the existing **`main`** branch. Do not create a feature branch for the initial upload or isolate the release work on another branch.
+The repository already exists and uses the main branch. This is retained as a historical first-upload guide only. For normal development, clone the existing repository and work directly on main; do not run git init, create a feature branch or overwrite existing repository history.
 
 ## Empty repository created in SYNAPSE-DVSPC
 
@@ -11,7 +11,7 @@ Extract the release-preparation source archive into a clean folder, open a termi
 ```sh
 git init -b main
 git add .
-git commit -m "Prepare Browser Runtime 0.5.6 release"
+git commit -m "Initialize Browser Runtime source repository"
 git remote add origin https://github.com/SYNAPSE-DVSPC/browser-runtime.git
 git push -u origin main
 ```
@@ -29,7 +29,7 @@ cd browser-runtime
 git status --short
 git diff --check
 git add .
-git commit -m "Prepare Browser Runtime 0.5.6 release"
+git commit -m "Initialize Browser Runtime source repository"
 git push origin main
 ```
 
@@ -37,5 +37,5 @@ git push origin main
 
 1. Confirm GitHub Actions CI runs on `main` and passes on Node 22, 24 and 26.
 2. Review repository Settings: enable private vulnerability reporting, require CI checks on `main`, and disable force pushes for the protected branch.
-3. Confirm the package name `browser-runtime` is available and the intended npm publisher has ownership/access.
-4. Complete the full [release checklist](public/RELEASING.md) before creating `v0.5.6` or publishing to npm.
+3. Confirm the existing @gc_synapse/browser-runtime npm package is owned by the intended publisher and that the authorized maintainer has publish access.
+4. Complete the current release checklist and create a tag matching the exact version in package.json only after all release gates pass.

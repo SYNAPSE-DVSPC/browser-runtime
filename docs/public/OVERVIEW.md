@@ -36,6 +36,16 @@ Its normal npm install also installs optional feature packages for the WASM lang
 
 `PythonServer` dispatches selected WSGI/ASGI apps through Pyodide. It is not a conventional TCP server and does not provide real sockets, WebSockets, streaming, threads or background tasks.
 
+## Declarative project configuration and lifecycle
+
+The SDK can read .synapse/project.yml or Browser Runtime YAML/JSON configuration as inert data and resolve a normalized execution plan. Configuration discovery does not evaluate JavaScript, run project commands, install dependencies, resolve secret values or deploy infrastructure. Explicit API/project configuration takes precedence over package script fallbacks and static detection.
+
+A provider-backed lifecycle controller can execute configured install/build/test commands and start, stop or restart development/production processes. It reports process, port, HTTP health and configured-route checks separately. It does not provision cloud infrastructure, and HTTP readiness is not proof that a browser mounted or rendered the application.
+
+## HMR boundary
+
+The framework-neutral HMR coordinator watches workspace changes, tracks relative module dependencies and communicates through a versioned MessagePort protocol. Linked CSS can be replaced in place. JavaScript/TypeScript changes fall back to a full reload unless a compatible framework adapter confirms that it applied the update. This is not a claim of built-in React Fast Refresh, Vue HMR or Svelte HMR.
+
 ## Public proof standard
 
 Each adapter is tested independently. The record must identify:

@@ -1,57 +1,68 @@
-# Browser Runtime — release preparation handoff
+# Browser Runtime — 0.5.8 implementation handoff
 
-## Source candidate
+## Current release state (checked 2026-12-31)
 
-- Package: `browser-runtime`
-- Version: `0.5.6`
-- Package author: GC (https://github.com/gc-ed-ship)
-- GitHub organization: https://github.com/SYNAPSE-DVSPC
-- Canonical repository: https://github.com/SYNAPSE-DVSPC/browser-runtime
+- Package: @gc_synapse/browser-runtime
+- Repository package version: 0.5.8
+- Published npm version: 0.5.7
+- npm dist-tags: latest = 0.5.7; beta = 0.5.7
+- Source branch: main
+- Source state: the 0.5.8 implementation is committed to main; it is not published to npm and no v0.5.8 release tag should be created until the release gates pass.
 - License: MIT
-- Node engine baseline: `>=22`
-- Release state: GitHub/npm release not yet created by this preparation task.
+- Node engine baseline: >=22
+- Canonical repository: https://github.com/SYNAPSE-DVSPC/browser-runtime
+- Project lead: GC (https://github.com/gc-ed-ship)
 
-## Product surfaces
+## 0.5.8 implementation delivered
 
-- `src/`: worker runtime, virtual filesystem, constrained npm client, Runtime Intelligence, Python/WASM language runtimes, optional Vivari adapter, remote Browser and shared agent/operator tools.
-- `ide/`: multi-pane IDE with editor, explorer, terminal, preview, diagnostics, Runtime Intelligence, tool runner, Browser Runtime mode and optional Vivari VM mode.
-- `playground/`: first-party browser-native playground backed directly by `BrowserRuntime`.
-- `site/` and root `index.html`: homepage, product, journey, team, security and documentation surfaces. The Team page identifies GC (`gc-ed-ship`) and SYNAPSE-DVSPC without inventing additional contributors.
-- `scripts/start-all.mjs`: one-command local launcher for homepage/Playground, IDE, isolated preview hosts and the remote Chromium Browser service.
-- `tests/`: runtime, browser, IDE, upload, preview, Python, Vivari, remote Browser, template, Runtime Intelligence, source-packaging and site-boundary tests.
+- Declarative .synapse/project.yml and Browser Runtime YAML/JSON configuration discovery and normalization.
+- Configuration precedence, field provenance, schema validation, secret references and safe project-relative output paths.
+- BrowserRuntime.resolveConfig() and standalone resolver exports.
+- Framework-neutral HMR coordinator, reverse dependency tracking, versioned MessagePort protocol, linked-CSS HMR and safe full-reload fallback.
+- First-party isolated-preview HMR bridge with scoped session/origin checks.
+- RuntimeLifecycleController / createRuntimeLifecycle for install, build, test, development/production start, stop and restart.
+- Port readiness, HTTP health checks, route checks, capability-gap reporting, cancellation, structured process state and output-directory verification where provider listing is available.
+- API/configuration documentation, examples, release notes and focused regression tests.
+
+## Verification evidence
+
+- npm test: 72/72 core tests passed.
+- npm run check:release: passed for 0.5.8 metadata.
+- npm run verify:pack: passed; 75-file tarball, 344,696 bytes, clean Node and TypeScript consumer checks.
+- git diff --check: passed before the source commit.
+- The provider-backed BrowserRuntime worker server lifecycle is tested end-to-end.
+
+GitHub CI for the 0.5.8 lifecycle commit completed successfully. Recheck CI on this documentation follow-up before publication. The Chromium/Firefox/WebKit and browser-served HMR/Vivari end-to-end matrix was not verified in the constrained S.TERM container: Chromium could not launch because libglib-2.0.so.0 was unavailable, and Firefox/WebKit binaries were not installed. Do not count those browser checks as passed.
+
+## Remaining 0.5.8 release work
+
+- Run the full mandatory npm run test:release gate on a host with the required browser system libraries and Vivari setup.
+- Verify browser-served HMR, browser mount/readiness, console and network diagnostics.
+- Add framework-specific React Fast Refresh/Vue/Svelte HMR adapters and fixtures.
+- Complete the browser compatibility matrix and review the experimental template conformance report.
+- Review package contents and release metadata, then publish from an authorized npm maintainer account.
+- After publication succeeds, confirm npm dist-tags and create the matching GitHub release/tag.
 
 ## Execution boundaries
 
-`BrowserRuntime` provides worker JavaScript execution, a virtual filesystem, constrained pure-JavaScript npm support, limited HTTP preview and workspace snapshots. It is not full Node.js, an OS shell or a hardened hostile-code sandbox.
+BrowserRuntime provides browser Worker JavaScript execution, a virtual filesystem, a constrained pure-JavaScript npm client, HTTP preview and workspace snapshots. It is not full Node.js, an OS shell or a hardened hostile-code sandbox.
 
-`VivariRuntime` is an optional VM-backed adapter for shell, npm and broader framework workflows. The isolation boundary comes from the configured VM provider.
+VivariRuntime adapts a host-owned VM provider for shell/process workflows. The provider supplies the OS-level isolation boundary.
 
-`LanguageRuntime` runs individual scripts through browser/WASM engines for Python, SQLite, PostgreSQL/PGlite, Lua, Ruby and Prolog. It is not a general package-managed language environment.
+The lifecycle controller executes configured commands through a compatible provider and verifies port/HTTP readiness. It does not provision infrastructure or claim browser-mounted application readiness without a browser automation adapter.
 
-`PythonServer` dispatches selected WSGI/ASGI requests inside Pyodide. It is not a conventional TCP server and does not provide real sockets, WebSockets, streaming, threads or background tasks.
+LanguageRuntime provides browser/WASM script runtimes. PythonServer dispatches selected WSGI/ASGI requests inside Pyodide; it is not a conventional TCP server.
 
-## Release preparation changes
+## Useful commands
 
-- Added canonical repository, homepage and issue tracker metadata for `SYNAPSE-DVSPC/browser-runtime`.
-- Updated project lead identity to GC (`gc-ed-ship`) and documented SYNAPSE-DVSPC as the repository organization.
-- Updated package Node engine baseline to `>=22`; Node 20 is end-of-life.
-- Added release metadata validation, security policy, Code of Conduct, issue/PR templates, CODEOWNERS, Dependabot and tag-based release validation.
-- Refreshed README, contributor docs, team page, release instructions, changelog and 0.5.6 release notes.
-- Kept npm publication manual; no credentials are committed and no publish action runs in CI.
-
-## Verification status for this preparation
-
-The archive passed ZIP integrity validation before edits. Source files were inspected and release metadata was cross-checked. This environment cannot reach `registry.npmjs.org` (DNS resolution fails), so npm package ownership/version availability and registry-backed `npm ci` cannot be verified here. The dependency-backed build, `npm run test:all`, `npm run verify:pack`, and `npm publish --dry-run` remain mandatory before release. The user's live Conformance Lab result of 26/26 is separate evidence for the Conformance Lab/runtime integration; it is not a substitute for the SDK package release gate.
-
-## Commands
-
-```sh
+~~~sh
 npm ci
 npm run check:release
 npm run typecheck
-npm run test:all
+npm test
+npm run test:release
 npm run verify:pack
-npm pack --dry-run --json
-```
+npm publish --dry-run --access public --tag beta
+~~~
 
-Do not publish until all required commands complete successfully on Node 22, 24 or 26 and the npm package owner confirms the package namespace.
+Do not publish while mandatory checks are blocked or failing. npm publication is a deliberate maintainer action; no npm token belongs in the repository.

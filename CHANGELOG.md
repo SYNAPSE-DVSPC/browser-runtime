@@ -18,7 +18,7 @@ Notable user-facing changes are recorded here. Detailed engineering notes live i
 - Added the `browser-runtime-check` CLI and runtime-asset verification for language engines, Monaco, xterm, Playwright and WebSocket assets.
 - Added clean packed-tarball checks for both a deliberately core-only install and the default full optional-feature install.
 - Documented that Vivari's `@vivari/core` remains a separately installed host provider, so an application owns one VM kernel.
-- Prepared `@gc_synapse/browser-runtime@0.5.7` as the next source release candidate. This commit does not publish to npm.
+- Published @gc_synapse/browser-runtime@0.5.7 to npm. The registry currently reports both latest and beta dist-tags at 0.5.7.
 - Routed remote Chromium through an IP-validating proxy for HTTP, HTTPS CONNECT and WebSocket traffic; connections are pinned to their validated destination address.
 - Prevented worker execution from reporting success while fetch/body reads are pending; added HTTP request headers/bodies, binary filesystem writes and `path.dirname`/correct relative `path.join` behavior.
 - Tightened runtime lockfile tarball validation to the exact configured registry origin and package/version path.
@@ -28,7 +28,7 @@ Notable user-facing changes are recorded here. Detailed engineering notes live i
 
 - Enabled user-triggered downloads inside the isolated IDE preview iframe, allowing browser-based tools such as conformance report exporters to download artifacts without removing the iframe sandbox.
 - Kept download permission scoped to the existing sandboxed preview; scripts, forms and popups remain separately controlled.
-- Published as `@gc_synapse/browser-runtime@0.5.6`; the npm registry reports both `latest` and `beta` dist-tags at `0.5.6`.
+- Published as @gc_synapse/browser-runtime@0.5.6; at that publication the npm registry reported both latest and beta dist-tags at 0.5.6 (later superseded by 0.5.7).
 - Verification clarification: the bundled React and Vue IDE starter previews in Browser Runtime mode were manually confirmed to render and respond to starter interactions in a real browser on 2026-12-27. The automated Chromium template-conformance job still reports failures for these cases, so its preview assertion/harness discrepancy remains open; this is not treated as a confirmed product failure. Manual evidence is scoped to the bundled starter fixtures, not arbitrary React/Vue project compatibility.
 
 ## 0.5.5

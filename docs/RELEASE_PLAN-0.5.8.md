@@ -24,8 +24,8 @@ A checkbox is marked only when its implementation is present and the correspondi
 - [x] Add a pluggable provider-backed lifecycle controller for install/build/test/dev/production start, stop and restart.
 - [x] Add structured process results, AbortSignal cancellation, port readiness, HTTP health/route checks and provider capability-gap reporting.
 - [x] Verify the BrowserRuntime worker-backed server lifecycle end-to-end with the Node worker_threads test adapter.
-- [x] Pass the core suite (71/71), project detector suite (17/17), TypeScript typecheck and production bundle build.
-- [x] Pass release metadata validation and verify the 0.5.8 npm tarball with clean Node and TypeScript consumer checks.
+- [x] Pass the core suite (72/72), project detector suite (17/17), TypeScript typecheck and production bundle build.
+- [x] Pass release metadata validation and verify the packed 0.5.8 tarball with clean Node and TypeScript consumer checks.
 - [x] Verify optional runtime assets and the default optional-dependency install from the packed tarball.
 - [x] Add 0.5.8 detailed release notes, sample SYNAPSE config and migration/configuration documentation.
 
@@ -64,11 +64,12 @@ A checkbox is marked only when its implementation is present and the correspondi
 - [ ] Resolve or explicitly explain any baseline test failures.
 - [x] Verify clean consumer install from the packed npm artifact (`npm run verify:pack`).
 - [x] Verify package exports, declarations, optional runtime assets and MIT license inclusion in the packed artifact.
-- [x] Run `npm run check:release` and `npm run verify:pack`; `npm run test:release` remains pending because its browser matrix cannot start in this S.TERM image.
+- [x] Run npm run check:release and npm run verify:pack.
+- [ ] Run npm run test:release on a host with the required browser libraries and Vivari setup.
 - [x] Update release notes and migration/configuration documentation.
 - [x] Set package and lockfile version to 0.5.8.
 - [ ] Publish only after all release gates are green.
 
 ## Verification note
 
-The reduced S.TERM install initially omitted esbuild's optional Linux binary; installing the matching `@esbuild/linux-x64@0.25.0` restored builds without changing the repository manifest. The most recent core run passed 71/71 tests. The project-intelligence (17), IDE UI, preview bridge, upload, site-server (32), surface-startup, launcher, runtime-asset and package dependency checks also passed. The end-to-end browser/template/Vivari checks remain unverified in this S.TERM image: Python Playwright was installed in a project-local venv and Chromium downloaded, but Chromium cannot start because OS shared libraries such as `libglib-2.0.so.0` are absent; Firefox and WebKit binaries are not installed. Do not mark the browser matrix or full release gate complete until it runs on a host with the required browser libraries.
+The reduced S.TERM install initially omitted esbuild's optional Linux binary; installing the matching `@esbuild/linux-x64@0.25.0` restored builds without changing the repository manifest. The latest full core run passed 72/72 tests. The project-intelligence (17), IDE UI, preview bridge, upload, site-server (32), surface-startup, launcher, runtime-asset and package dependency checks also passed. The end-to-end browser/template/Vivari checks remain unverified in this S.TERM image: Python Playwright was installed in a project-local venv and Chromium downloaded, but Chromium cannot start because OS shared libraries such as `libglib-2.0.so.0` are absent; Firefox and WebKit binaries are not installed. Do not mark the browser matrix or full release gate complete until it runs on a host with the required browser libraries.

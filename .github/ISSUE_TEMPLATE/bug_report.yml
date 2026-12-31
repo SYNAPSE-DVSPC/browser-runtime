@@ -10,7 +10,7 @@ body:
     id: version
     attributes:
       label: Browser Runtime version
-      placeholder: 0.5.6
+      placeholder: 0.5.7 (or your installed version)
     validations:
       required: true
   - type: dropdown

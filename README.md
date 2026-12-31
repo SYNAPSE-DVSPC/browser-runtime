@@ -100,7 +100,7 @@ After the one-time setup, `npm start` is the single command for every developmen
 
 The remote Browser requires the Playwright Chromium binary. Install it once with `npm run setup:browser` (or `npx playwright install chromium`) if the launcher reports that the Browser service could not start. The homepage, Playground and IDE remain available while that optional browser binary is missing.
 
-Browser Runtime IDE 0.5.6 also enables user-triggered file downloads inside its sandboxed preview iframe. This is required by tools such as the Conformance Lab JSON report export; downloads remain user initiated and the iframe stays sandboxed for scripts, forms and popups.
+The IDE preview also enables user-triggered file downloads inside its sandboxed preview iframe. This is required by tools such as the Conformance Lab JSON report export; downloads remain user initiated and the iframe stays sandboxed for scripts, forms and popups.
 
 The default isolated preview origins are `4174` for the Playground and `8081` for the IDE. Ports can be changed with `HOST`, `PORT`, `PREVIEW_PORT`, `IDE_HOST`, `IDE_PORT`, `IDE_PREVIEW_PORT`, `BROWSER_HOST` and `BROWSER_PORT` environment variables. The launcher checks that every configured bind-address/port pair is free before starting, then probes the Playground bundle, IDE Browser configuration, and both first-party preview bridge assets over HTTP. If a port is already occupied, stop the older server process before starting the complete stack; the launcher intentionally refuses to mistake a stale listener for the current app. The local servers bind to loopback by default and are development tools, not a multi-tenant hosting service.
 
@@ -206,7 +206,7 @@ A capability moves through explicit evidence levels:
 
 The conformance lab records `pass`, `fail`, `blocked` and `not run` independently. A framework logo, starter or successful server boot is not enough to claim full support. We publish limitations and failures alongside successful evidence.
 
-## React and Vue starter verification in 0.5.6
+## React and Vue starter verification (2026-12-27)
 
 The bundled React and Vue starter projects in the IDE's **Browser Runtime** mode have been manually verified in a real browser: both render and their starter interactions work. This confirms those first-party starter paths; it is not a claim that arbitrary React/Vue projects, every package, or every Vite configuration is compatible with the constrained worker runtime.
 
@@ -248,7 +248,7 @@ Browser Runtime is led by **[GC (`gc-ed-ship`)](https://github.com/gc-ed-ship)**
 
 ## Release status
 
-Browser Runtime `0.5.6` is the currently published npm version. `0.5.7` is the next source release candidate and has not been published; npm dist-tags remain at `0.5.6` until an authorized maintainer publishes it. Public APIs may change before `1.0`. For `0.5.7`, run the mandatory release gate, verify the full optional-dependency consumer install, review automated conformance alongside documented manual evidence, inspect the final tarball, and publish only from an authorized maintainer account.
+As of 2026-12-31, the npm registry reports both the latest and beta dist-tags at 0.5.7. The repository source/package version is now 0.5.8; that version is on main but has not been published to npm. A GitHub source push does not publish an npm package or create a release tag. Before publishing 0.5.8, run the mandatory release gate, verify both core-only and full optional-dependency consumer installs, review browser/framework conformance evidence, inspect the final tarball, confirm GitHub CI is green, and publish only from an authorized maintainer account. Public APIs may change before 1.0.
 
 ## License
 

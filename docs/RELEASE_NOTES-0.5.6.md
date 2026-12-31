@@ -11,4 +11,4 @@
 - Project lead: GC (https://github.com/gc-ed-ship)
 - Repository organization: SYNAPSE-DVSPC (https://github.com/SYNAPSE-DVSPC)
 
-This source is a pre-1.0 release candidate. This note does not claim that version 0.5.6 has been published to npm.
+This note was written for the 0.5.6 source candidate. Version 0.5.6 was subsequently published to npm on 2026-12-26 and was later superseded by 0.5.7.

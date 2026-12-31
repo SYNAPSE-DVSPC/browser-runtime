@@ -1,6 +1,6 @@
 # Release checklist
 
-Browser Runtime is pre-1.0. Version **0.5.6** is published on npm; **0.5.7** is the next source release candidate and has not been published. Publishing to GitHub or creating a source archive does not publish the npm package.
+Browser Runtime is pre-1.0. Version 0.5.7 is currently published on npm, and the registry reports both latest and beta dist-tags at 0.5.7 (checked 2026-12-31). The repository source/package version is 0.5.8, committed to main but not yet published to npm. Publishing to GitHub or creating a source archive does not publish the npm package.
 
 ## Project identity
 
@@ -17,7 +17,7 @@ For the first upload to the organization repository, follow [GitHub setup](../GI
 ## Before release
 
 1. Confirm `npm whoami` is the account authorized to publish `@gc_synapse/browser-runtime`.
-2. Check whether the next version already exists: `npm view @gc_synapse/browser-runtime@0.5.7 version`. It should not exist before this release; if it does, do not overwrite it or reuse the version.
+2. Check whether the target version already exists: npm view @gc_synapse/browser-runtime@0.5.8 version. If it exists, do not overwrite it or reuse the version; inspect the registry and choose a new version.
 3. Confirm package metadata with `npm run check:release`.
 4. Run the mandatory clean-install and release gate below. Do not treat unavailable dependencies, browsers or external services as passing.
 5. Review the separate template-conformance report. The bundled React/Vue Browser Runtime IDE starters were manually confirmed in a real browser on 2026-12-27; the automated preview assertions remain discrepant and non-blocking. Do not misstate either result.
@@ -64,11 +64,11 @@ After the mandatory release gate passes, both core-only and full optional-featur
 npm publish --access public --tag beta
 ```
 
-Consumers install this pre-1.0 candidate with `npm install @gc_synapse/browser-runtime@beta`. Publication is a deliberate maintainer action. No npm token is stored in this repository, and the CI workflow does not publish automatically. Confirm the npm package namespace, ownership and version availability before publication. Until publication succeeds, the public npm `latest` and `beta` tags remain at `0.5.6`. Until publication succeeds, the public npm `latest` and `beta` tags remain at `0.5.6`.
+Consumers install this pre-1.0 candidate with npm install @gc_synapse/browser-runtime@beta. Publication is a deliberate maintainer action. No npm token is stored in this repository, and the CI workflow does not publish automatically. Confirm the package namespace, owner and version availability before publication. Until publication succeeds, the public npm latest and beta tags remain at 0.5.7.
 
 ## GitHub release
 
-After pushing the release commit to `main`, create and push a tag matching the package version (`v0.5.7`). The mandatory Release Validation checks must pass and the non-blocking template report must be reviewed before creating a public GitHub Release. Attach the reviewed npm tarball and source archive only after verifying their contents.
+After pushing the release commit to main, create and push a tag matching the package version (v0.5.8). The mandatory Release Validation checks must pass and the non-blocking template report must be reviewed before creating a public GitHub Release. Attach the reviewed npm tarball and source archive only after verifying their contents.
 
 ## Source archive
 

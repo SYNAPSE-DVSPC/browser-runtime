@@ -56,7 +56,7 @@ Verified in the S.TERM workspace:
 
 - `npm run typecheck` — passed.
 - `npm run build` — passed.
-- `npm test` — 71/71 tests passed.
+- npm test — 72/72 tests passed.
 - `npm run test:detector` — 17/17 tests passed.
 - `npm run test:ide-ui` — all checks passed.
 - `npm run test:preview-bridge` — passed.
