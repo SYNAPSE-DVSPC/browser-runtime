@@ -41,6 +41,10 @@ PythonServer dispatches selected WSGI/ASGI applications inside Pyodide. It is no
 
 Remote Browser is an optional authenticated Playwright service. Production deployment requires an application authentication callback, origin allowlist, package-managed egress proxy, host-level direct-egress restrictions and container/VM resource isolation.
 
+## People and project stewardship
+
+Browser Runtime is led by [GC (gc-ed-ship)](https://github.com/gc-ed-ship) and maintained within the [SYNAPSE-DVSPC GitHub organization](https://github.com/SYNAPSE-DVSPC). The canonical source repository is [SYNAPSE-DVSPC/browser-runtime](https://github.com/SYNAPSE-DVSPC/browser-runtime). Contributor names and roles are credited with their consent.
+
 ## Evidence standard
 
 Each adapter or project fixture must identify the exact runtime/framework version, configuration, environment, dependencies, startup/readiness result, rendered preview, interaction/API/database checks, limitations, failures and blocked prerequisites. Recognition, qualification, install, process start, HTTP health, browser render and interaction verification remain separate states.
