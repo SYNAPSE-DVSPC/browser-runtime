@@ -1,6 +1,6 @@
 # Release checklist
 
-Browser Runtime is pre-1.0. Version 0.5.7 is currently published on npm, and the registry reports both latest and beta dist-tags at 0.5.7 (checked 2026-12-31). The repository source/package version is 0.5.8, committed to main but not yet published to npm. Publishing to GitHub or creating a source archive does not publish the npm package.
+Browser Runtime is pre-1.0. At the last registry check on 2026-12-31, npm listed version 0.5.7, with both latest and beta dist-tags pointing to 0.5.7. The repository source/package version is 0.5.8, committed to main but not yet published at that check. Registry tags are mutable; verify them again immediately before and after publication. Publishing to GitHub or creating a source archive does not publish the npm package.
 
 ## Project identity
 
