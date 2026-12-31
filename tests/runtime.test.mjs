@@ -639,14 +639,45 @@ test('BrowserRuntime confines worker filesystem operations to /workspace', async
 test('concurrent worker writes detect stale workspace snapshots instead of silently overwriting', async () => {
   const r = await make();
   r.fs.writeFile('/workspace/shared.txt', 'initial');
-  r.fs.writeFile('/workspace/first.js', "setTimeout(()=>require('fs').writeFileSync('shared.txt','first'),20)");
-  r.fs.writeFile('/workspace/second.js', "setTimeout(()=>require('fs').writeFileSync('shared.txt','second'),80)");
+  const firstSource = [
+    "const http = require('http');",
+    "const fs = require('fs');",
+    "let server;",
+    "server = http.createServer((req, res) => {",
+    "  fs.writeFileSync('shared.txt', 'first');",
+    "  res.end('first');",
+    "  server.close();",
+    "});",
+    "server.listen(45556);",
+  ].join('\n');
+  const secondSource = [
+    "const http = require('http');",
+    "const fs = require('fs');",
+    "let server;",
+    "server = http.createServer((req, res) => {",
+    "  fs.writeFileSync('shared.txt', 'second');",
+    "  res.end('second');",
+    "  server.close();",
+    "});",
+    "server.listen(45557);",
+  ].join('\n');
+  r.fs.writeFile('/workspace/first.js', firstSource);
+  r.fs.writeFile('/workspace/second.js', secondSource);
+
+  // Both workers take their snapshots and announce readiness before either writes.
   const first = r.exec('node', ['first.js']);
   const second = r.exec('node', ['second.js']);
+  await Promise.all([r.waitForPort(45556), r.waitForPort(45557)]);
+
+  assert.equal((await r.request(45556, '/')).body, 'first');
+  const secondRequest = r.request(45557, '/').then(() => null, error => error);
   const [a, b] = await Promise.all([first.wait(), second.wait()]);
+  const requestError = await secondRequest;
+
   assert.equal(a.status, 'completed');
   assert.equal(b.status, 'failed');
   assert.match(b.stderr, /workspace write conflict/);
+  assert.ok(requestError instanceof Error);
   assert.equal(r.fs.readText('/workspace/shared.txt'), 'first');
   await r.dispose();
 });

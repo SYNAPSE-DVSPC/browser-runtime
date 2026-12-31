@@ -1,25 +1,24 @@
-# Engine evaluation: almostnode 0.2.14 (MIT), December 2026
-Probed in Node 22 using its main-thread `createContainer()`. Not tested in a browser or in its sandbox mode.
+# Historical execution-engine evaluation
 
-- `createHash('sha256').update('a').digest('hex')` began 0103eba93db4; real SHA-256 begins ca978112ca1b. Its `src/shims/crypto.ts` says the hash is not cryptographically secure.
-- Express installed and listened, but `GET /u/7` returned 500 (`reading 'hasSubscribers'`).
-- `ViteDevServer` is its own dev server, not the `vite` package, and loads React and esbuild-wasm from CDNs.
-- It replaced `process.exit` in the host script.
+This document records earlier exploratory evaluations. It is not the current Browser Runtime compatibility matrix and must not be used as release evidence for a later package version without rerunning the fixture against that exact version.
 
-Decision: not adopted, because wrapping it could report wrong results as success.
+## almostnode 0.2.14 (MIT), December 2026
+
+Probed in Node 22 using its main-thread createContainer(). It was not tested in a browser or sandbox mode.
+
+- Its SHA-256 result did not match the standard digest; the source described the hash as non-cryptographic.
+- Express installed and listened, but the tested request returned an internal error.
+- Its ViteDevServer is a separate implementation and loaded dependencies from CDNs.
+- The tested environment modified process.exit in the host script.
+
+Decision at the time: not adopted because the observed behavior could report incorrect results as success.
 
 ## OpenContainer
-Not testable on 24 Dec 2026: `npm view opencontainer` and the repository tarball both returned 404.
 
-## Vivari (@vivari/core 1.14.2, MIT), headless Chromium, self-hosted
-- Passed: correct SHA-256; `npm install express vite`; an Express route (200); Vite 8.4.5 dev server with its page rendered.
-- Failed: an edit to main.js did not appear within 30 s, written from the host or inside the VM. Cause unknown.
-- Needs: COOP/COEP headers; `dist/assets` served at `/assets`; `sw.js` at `/sw.js`; `/vendor` npm bundle built with the repository's `scripts/vendor-npm.mjs`.
-- Before adopting: review bundled licenses (Node library, npm), and test live update, Firefox and Safari.
+The earlier probe on 2026-12-24 could not be completed because npm metadata and the repository tarball returned 404. This is a historical result, not a current availability claim.
 
-Harness: spikes/vivari (run `v.py` from a folder holding those files, `@vivari/core` in node_modules, `assets/`, `sw.js` and `vendor/`).
+## Vivari adapter experiment
 
-## Adapter result (`src/vivari.ts`, `tests/vivari.py`)
-Passed in headless Chromium: SHA-256, exit codes, killing an infinite loop and running again, npm install, Express request, process kill, Vite preview. Still failing: Vite live update. Setting `server.watch.usePolling` made Vite restart in a loop, so do not use it.
+The earlier headless Chromium spike verified selected process, npm, Express and Vite preview behavior. The initial live-update failure was later resolved in that fixture by attaching the preview and moving the project out of the root path.
 
-Update: live update passes after calling `attachPreview` and moving the project out of `/`.
+Current Vivari adapter behavior and release readiness must be taken from provider documentation, adapter tests and the GitHub Actions run for the exact commit. Do not treat this historical spike as proof of the full 0.5.8 browser/Vivari matrix.

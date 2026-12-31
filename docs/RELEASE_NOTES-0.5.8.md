@@ -71,6 +71,12 @@ Verified in the S.TERM workspace:
 
 The S.TERM image did not include Python Playwright or the system browser libraries. Python Playwright 1.65.2 and Chromium 159 were installed in an isolated workspace, but Chromium could not start because libraries including `libglib-2.0.so.0` were unavailable. Firefox and WebKit binaries were not installed. The browser/template/Vivari end-to-end matrix was therefore **not verified** in this environment and must run on a host with the required browser system libraries before publication.
 
-## Release status
+## Shipped-scope boundaries
 
-This is an unreleased 0.5.8 implementation commit. It has not been published to npm. The complete release gate, browser compatibility matrix, framework-specific HMR adapters and MCP tool surface remain outstanding. Provider-backed command lifecycle APIs are now implemented, but deployment provisioning and production artifact verification remain future work.
+The 0.5.8 implementation includes configuration resolution, provider-backed command lifecycle, HTTP readiness/route checks, conditional build-output verification and the framework-neutral HMR transport.
+
+This release does not claim cloud deployment provisioning, built-in React Fast Refresh/Vue HMR/Svelte HMR, browser-mounted application verification without an automation adapter, or a standalone SDK MCP server. Those capabilities are not simulated by the APIs in this release.
+
+The earlier full core run passed 72/72 tests. A later full rerun exposed a scheduling-sensitive concurrency fixture that relied on timer ordering; it has been replaced with a port-readiness barrier so both worker snapshots exist before the competing writes. The final core status must be confirmed by GitHub Actions for the exact release commit.
+
+The local S.TERM environment could not launch Chromium because required OS libraries were absent, so its browser/Vivari matrix was not counted as a pass. The required GitHub Actions browser/Vivari release-integration job is the authoritative verification for the exact release commit. npm publication must follow a successful mandatory release job and final tarball inspection.

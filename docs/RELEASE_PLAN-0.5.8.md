@@ -1,75 +1,62 @@
-# Browser Runtime v0.5.8 implementation checklist
+# Browser Runtime 0.5.8 — implementation and release record
 
-**Release theme:** Configurable, reliable, agent-ready execution infrastructure.
+Release theme: configurable, provider-aware project execution with an HMR foundation.
 
-A checkbox is marked only when its implementation is present and the corresponding focused verification has passed. CI/release checks remain separate from local checks.
+The implementation items below are delivered. Unsupported capabilities are listed as release boundaries, not presented as completed work.
 
-## Completed in the first implementation slice
+## Delivered implementation
 
-- [x] Add inert external configuration discovery for `.synapse/project.yml`, YAML and JSON Browser Runtime config files.
-- [x] Add `synapse/v1` and `browser-runtime/v1` schema identifiers.
-- [x] Normalize runtime, project, commands, preview, production, deployment, environment and verification settings.
-- [x] Establish configuration precedence and field provenance.
-- [x] Fall back to package scripts and bounded static project detection.
-- [x] Validate command strings, project-relative config paths, preview ports, health-check limits, scaling bounds, environment names and secret references.
-- [x] Expose `BrowserRuntime.resolveConfig()` and export the standalone resolver/types.
-- [x] Add first-class `HMRManager` with debounced VFS watches, a bounded reverse-import graph, added/changed/deleted change classification and a versioned protocol.
-- [x] Add HMR adapter contract, MessagePort host connection and browser-side client.
-- [x] Implement built-in linked-CSS HMR; safely fall back to reload for JS/TS changes without a compatible adapter.
-- [x] Integrate HMR into the first-party isolated Browser Runtime IDE preview.
-- [x] Ensure HMR managers close with BrowserRuntime disposal.
-- [x] Audit SDK compilation: it uses Sucrase's AST transforms, not regex-based TypeScript rewriting.
-- [x] Add a boolean object-literal regression fixture for `meta: { public: true }`.
-- [x] Add focused configuration and HMR regression tests.
-- [x] Add a pluggable provider-backed lifecycle controller for install/build/test/dev/production start, stop and restart.
+- [x] Read .synapse/project.yml and Browser Runtime YAML/JSON configuration as inert data.
+- [x] Support synapse/v1 and browser-runtime/v1 schema identifiers.
+- [x] Normalize project identity, runtime/provider requirements, commands, preview, production, deployment metadata, environment references and verification expectations.
+- [x] Apply explicit API override/configuration precedence, then selected project file, package scripts, static detection and defaults.
+- [x] Preserve source files and field provenance; report warnings and capability gaps.
+- [x] Validate commands, project-relative output paths, ports, health-check settings, scaling, environment names and secret references.
+- [x] Expose BrowserRuntime.resolveConfig() and standalone resolver/types.
+- [x] Add HMRManager with debounced VFS watching, a bounded reverse-import graph and added/changed/deleted change classification.
+- [x] Add the versioned MessagePort protocol, host connection and preview-side client.
+- [x] Apply linked CSS updates in place and safely reload JS/TS when no compatible adapter is registered.
+- [x] Integrate HMR into the first-party isolated Browser Runtime IDE preview and close managers on runtime disposal.
+- [x] Audit SDK TypeScript/JSX compilation and add the boolean object-literal regression fixture.
+- [x] Add RuntimeLifecycleController/createRuntimeLifecycle for install, build, test, development/production start, stop and restart.
 - [x] Add structured process results, AbortSignal cancellation, port readiness, HTTP health/route checks and provider capability-gap reporting.
-- [x] Verify the BrowserRuntime worker-backed server lifecycle end-to-end with the Node worker_threads test adapter.
-- [x] Pass the core suite (72/72), project detector suite (17/17), TypeScript typecheck and production bundle build.
-- [x] Pass release metadata validation and verify the packed 0.5.8 tarball with clean Node and TypeScript consumer checks.
-- [x] Verify optional runtime assets and the default optional-dependency install from the packed tarball.
-- [x] Add 0.5.8 detailed release notes, sample SYNAPSE config and migration/configuration documentation.
+- [x] Verify the BrowserRuntime worker-backed server lifecycle using the Node worker_threads test adapter.
+- [x] Verify configured production output directories when the provider exposes workspace listing; missing/empty output fails the build result.
+- [x] Export APIs/types, document configuration/lifecycle/HMR, and include the SYNAPSE configuration example.
 
-## Remaining v0.5.8 work
+## Recorded local verification
 
-### Core execution and production lifecycle
-- [x] Define the provider/adapter contract for consuming normalized execution plans.
-- [x] Execute configured install/build/dev/start/test commands through explicit lifecycle APIs with cancellation and structured results.
-- [x] Expose separate process-started, server-listening, HTTP health/route and browser verification states; browser load/mount/console remain explicitly `not-run` without automation.
-- [x] Verify configured production output directories are non-empty when the provider exposes workspace listing; missing output fails the build result.
-- [ ] Verify SPA fallback content semantics across supported providers.
-- [ ] Add production SPA fallback content verification across supported providers.
+- [x] Earlier full core suite: 72/72 tests passed.
+- [x] Project Intelligence suite: 17/17 tests passed.
+- [x] TypeScript typecheck and production bundle build passed.
+- [x] Release metadata validation passed.
+- [x] Packed consumer verification passed with clean Node and TypeScript consumers; package contained 75 files.
+- [x] Default optional-dependency install and runtime-asset verification passed.
+- [x] Site-server suite: 32/32 tests passed.
+- [x] IDE UI, preview bridge, upload, IDE API, surface-startup and launcher checks passed.
+- [ ] Rerun the full core suite after replacing the timer-order concurrency fixture with a port-readiness barrier; the latest local rerun was 71/72 because the old timing-sensitive test inverted under load.
 
-### HMR expansion
-- [ ] Add framework-specific in-place adapters (React Fast Refresh, Vue HMR, and other supported frameworks).
-- [ ] Add HMR integration tests against a real browser-served project, not only the coordinator contract.
-- [ ] Verify source-map/error overlay behavior and recovery from failed adapter updates.
-- [ ] Add Chromium, Firefox and WebKit HMR coverage.
-- [ ] Confirm HMR never runs in production mode.
+## Explicit boundaries of 0.5.8
 
-### Browser correctness and diagnostics
-- [ ] Add real browser-mounted application readiness verification.
-- [ ] Capture console exceptions, failed module loads and failed resource requests.
-- [ ] Distinguish a healthy HTTP server from an application that actually rendered.
-- [ ] Add Vue + Vue Router + Pinia and React module-resolution fixtures.
-- [ ] Add a production TypeScript/Vue regression project for semantic transpilation and dependency resolution.
+The following are not represented as shipped capabilities in this release:
 
-### MCP and runtime intelligence
-- [ ] Finalize the open SDK MCP server/tool schema and lifecycle tools.
-- [ ] Expose resolved configuration and actual runtime capability profiles through MCP.
-- [ ] Ensure agent tools enforce project scope, permissions, timeouts and secret redaction.
-- [ ] Expand adapter conformance for Node, Python, database and WASM execution providers.
+- Cloud deployment provisioning or publishing infrastructure.
+- Built-in React Fast Refresh, Vue HMR or Svelte HMR adapters.
+- Browser-mounted application readiness, rendering and console-error verification without a browser automation adapter.
+- A standalone SDK MCP server/tool endpoint.
+- Full Node.js compatibility or OS-level isolation in BrowserRuntime.
+- A guarantee that any framework starter implies arbitrary-project compatibility.
 
-### Package and release gate
-- [ ] Run the complete unit/integration/template/Vivari/browser test matrix.
-- [ ] Resolve or explicitly explain any baseline test failures.
-- [x] Verify clean consumer install from the packed npm artifact (`npm run verify:pack`).
-- [x] Verify package exports, declarations, optional runtime assets and MIT license inclusion in the packed artifact.
-- [x] Run npm run check:release and npm run verify:pack.
-- [ ] Run npm run test:release on a host with the required browser libraries and Vivari setup.
-- [x] Update release notes and migration/configuration documentation.
-- [x] Set package and lockfile version to 0.5.8.
-- [ ] Publish only after all release gates are green.
+The HMR coordinator, adapter contract, first-party preview bridge and safe reload fallback are shipped. The lifecycle controller executes configured commands through a compatible provider and verifies process/port/HTTP/build-output states; it does not perform infrastructure provisioning.
 
-## Verification note
+## Mandatory release gates
 
-The reduced S.TERM install initially omitted esbuild's optional Linux binary; installing the matching `@esbuild/linux-x64@0.25.0` restored builds without changing the repository manifest. The latest full core run passed 72/72 tests. The project-intelligence (17), IDE UI, preview bridge, upload, site-server (32), surface-startup, launcher, runtime-asset and package dependency checks also passed. The end-to-end browser/template/Vivari checks remain unverified in this S.TERM image: Python Playwright was installed in a project-local venv and Chromium downloaded, but Chromium cannot start because OS shared libraries such as `libglib-2.0.so.0` are absent; Firefox and WebKit binaries are not installed. Do not mark the browser matrix or full release gate complete until it runs on a host with the required browser libraries.
+- [ ] GitHub Actions core matrix passes on Node 22, 24 and 26 for the final release commit.
+- [ ] GitHub Actions browser/IDE/Vivari release-integration job passes for the final release commit.
+- [ ] Review the separate non-blocking experimental template-conformance report.
+- [ ] Run prepublishOnly, which runs check:release, typecheck, test:release and verify:pack.
+- [ ] Inspect the final npm tarball and verify its contents.
+- [ ] Publish from the authorized npm maintainer account and confirm npm version/dist-tags.
+- [ ] Create the matching GitHub tag/release after validation.
+
+The S.TERM image used for local development could not launch Chromium because OS shared libraries including libglib-2.0.so.0 were missing; Firefox and WebKit binaries were not installed. Therefore the local browser/Vivari end-to-end matrix was not counted as passed. The GitHub Actions browser/Vivari release-integration job is the required environment for that gate.

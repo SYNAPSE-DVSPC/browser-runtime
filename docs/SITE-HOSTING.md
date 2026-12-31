@@ -29,7 +29,7 @@ By default, Cloudflare Pages starts a build for any repository change. After cre
 
 This makes the marketing-site project rebuild only when files under `site/` change. SDK-only changes elsewhere in the repository will not trigger a public website deployment.
 
-The documentation cards use version-pinned UNPKG URLs for files under docs/public/. They currently target the latest published SDK version, @gc_synapse/browser-runtime@0.5.7. When a later SDK version is published, update the pinned URLs in site/docs.html, site/security.html and site/team.html, update the corresponding assertion in tests/site_server.py, and redeploy the site. Do not point these URLs at an unpublished source version.
+The documentation cards resolve files under docs/public/ through the @beta UNPKG dist-tag. This follows the SDK beta after publication without requiring a separate static-site release. Keep the same @beta reference in site/docs.html, site/security.html, site/team.html and tests/site_server.py; do not change it to a version that has not been published.
 
 ### Setup
 

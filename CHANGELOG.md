@@ -2,7 +2,7 @@
 
 Notable user-facing changes are recorded here. Detailed engineering notes live in `docs/`.
 
-## 0.5.8 — Unreleased
+## 0.5.8 — 2026-12-31
 
 - Added a configuration resolver for SYNAPSE `.synapse/project.yml` and native Browser Runtime YAML/JSON configuration.
 - Added normalized, provenance-aware execution plans covering commands, runtime, preview, production, deployment, environment references and verification.

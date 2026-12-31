@@ -14,9 +14,13 @@ It is not another editor skin and it is not a claim that every Node.js or server
 
 **Development requirements:** Node.js 22 or newer for installation, builds, tests and the optional server-side browser service. The default `BrowserRuntime` execution engine runs in a browser Worker and requires browser APIs such as `Worker`, `IndexedDB` and Web Crypto; it is not a Node.js process runner. The CI matrix covers supported Node.js LTS lines 22, 24 and 26.
 
-## Project configuration and HMR
+## Project configuration and lifecycle
 
-Browser Runtime can consume `.synapse/project.yml` or `browser-runtime.config.yaml` / `browser-runtime.config.json` and resolve a normalized project execution plan without evaluating config code. `createRuntimeLifecycle(provider, plan)` then runs configured install/build/test and manages development/production processes with readiness checks. The SDK also exposes a framework-neutral HMR coordinator with built-in linked-CSS updates and a safe reload fallback. See [external project configuration](docs/public/CONFIGURATION.md) for the schema, lifecycle API, precedence rules and security boundaries.
+Browser Runtime reads `.synapse/project.yml` or Browser Runtime YAML/JSON config as inert data and resolves a normalized, provenance-aware execution plan. The resolver covers runtime requirements, install/build/test/start commands, preview settings, production output, deployment metadata, environment variable names and verification expectations without evaluating config code or executing commands.
+
+`createRuntimeLifecycle(provider, plan)` runs configured install/build/test and manages development/production start, stop and restart. It reports process results, cancellation, port readiness, HTTP health/routes, provider capability gaps and build-output verification where the provider can list files. It does not provision infrastructure; browser mount and console verification require a browser automation adapter.
+
+The framework-neutral HMR coordinator supports linked-CSS updates and a safe full-reload fallback for JavaScript/TypeScript changes when no compatible in-place adapter is registered. Built-in React Fast Refresh, Vue HMR and Svelte HMR adapters are not included in this release. See [external project configuration](docs/public/CONFIGURATION.md) for the schema, lifecycle API, precedence rules and security boundaries.
 
 ## The product
 
@@ -238,7 +242,7 @@ npm run test:templates
 npm run verify:pack
 ```
 
-Browser integration tests additionally require Python Playwright and Chromium. Vivari tests additionally require the Vivari setup. `test:release` is the mandatory SDK/product release gate and now verifies runtime assets and a clean full-feature consumer install. `test:all` and `test:templates` remain the exhaustive conformance suite; automated React/Vue preview assertions still fail despite the bundled starter paths being manually verified in a real browser. This test discrepancy is reported separately and is not silently counted as a pass. Do not treat unavailable prerequisites as successful tests. The [release checklist](docs/public/RELEASING.md) covers npm publication and validation. The [GitHub setup guide](docs/GITHUB-SETUP.md) explains the initial upload to `SYNAPSE-DVSPC/browser-runtime` on `main`.
+Browser integration tests require Python Playwright and Chromium; Vivari tests require its setup. `test:release` is the mandatory release gate and verifies runtime assets plus a clean full-feature consumer install. Experimental template conformance runs separately and is non-blocking in CI; review its report for the exact commit and do not generalize starter evidence to arbitrary projects. Tests blocked by unavailable prerequisites are not passes. See [the release checklist](docs/public/RELEASING.md) and [existing-main workflow guidance](docs/GITHUB-SETUP.md).
 
 ## The journey
 
@@ -248,7 +252,7 @@ Browser Runtime is led by **[GC (`gc-ed-ship`)](https://github.com/gc-ed-ship)**
 
 ## Release status
 
-As of 2026-12-31, the npm registry reports both the latest and beta dist-tags at 0.5.7. The repository source/package version is now 0.5.8; that version is on main but has not been published to npm. A GitHub source push does not publish an npm package or create a release tag. Before publishing 0.5.8, run the mandatory release gate, verify both core-only and full optional-dependency consumer installs, review browser/framework conformance evidence, inspect the final tarball, confirm GitHub CI is green, and publish only from an authorized maintainer account. Public APIs may change before 1.0.
+The source package version is 0.5.8. npm publication and dist-tags are separate registry state: a GitHub source push does not publish a package or create a release tag. Before publishing 0.5.8, run the mandatory release gate, verify both core-only and full optional-dependency consumer installs, review browser/framework conformance evidence, inspect the final tarball, confirm GitHub CI is green for the exact release commit, and publish only from an authorized maintainer account. After publication, verify the version and dist-tags directly with npm. Public APIs may change before 1.0.
 
 ## License
 

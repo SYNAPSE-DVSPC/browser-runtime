@@ -1,29 +1,31 @@
-# Languages and starters
-Tested in headless Chromium on 24 Dec 2026.
+# Languages, framework starters and preview boundaries
 
-## Languages (`new LanguageRuntime(name).run(code)`, no COOP/COEP needed by design; tested on a server that sends them)
-| Name | npm package | License |
-|---|---|---|
-| python | pyodide 314.0.8 | MPL-2.0 |
-| sqlite | sql.js 1.17.0 | MIT |
-| postgres | @electric-sql/pglite 0.6.4 | Apache-2.0 |
-| lua | wasmoon 1.16.0 | MIT |
-| ruby | @ruby/3.4-wasm-wasi 2.10.1 | MIT |
-| prolog | swipl-wasm 8.3.1 | BSD-2-Clause |
+The presence of a language package or framework starter is not a claim that arbitrary projects using it are supported.
 
-Serve the package files at `/node_modules/` (or pass another base URL). Each runs a single script: no package installs, web servers or terminal integration yet.
+## Browser/WASM language runtimes
 
-## Starters (`rt.bootstrap` names are in `projects`; VivariRuntime)
-react, vue, svelte: Vite dev server with live update. express, fastify, koa, hono: a request reaches the server.
-solid, preact, lit: dev server with live update. graphql, socketio (WebSocket through the preview), express-sqlite: tested too.
+LanguageRuntime runs a single script in a browser worker. Optional runtime dependencies cover Python (Pyodide), SQLite (SQL.js), PostgreSQL (PGlite), Lua (Wasmoon), Ruby WASM and Prolog (SWI-Prolog WASM). A normal npm install includes optional feature dependencies; use --omit=optional only for a deliberate core-only installation.
+
+LanguageRuntime and PythonServer default to /node_modules/ as their static asset base. The consuming web server must expose installed package assets at that URL, or the application must pass a different modules base. Run npx browser-runtime-check to validate expected files on disk; that command cannot configure the host web server.
+
+These are browser/WASM engines, not native processes, general-purpose terminals, OS package managers or isolated customer sandboxes. Their in-memory language/database state is not included in BrowserRuntime workspace snapshots.
+
+## Python web-framework request bridge
+
+PythonServer supports selected Flask, Django and FastAPI request dispatch inside Pyodide. It is not a conventional TCP server. Requests are serialized through a single interpreter; real sockets, WebSockets, streaming responses, threads and background tasks are not provided. URL-encoded forms and selected preview behaviors are supported, but file uploads and arbitrary static asset serving are not equivalent to a production Python server. Django does not receive a database automatically.
+
+See docs/public/LANGUAGES.md and docs/public/FASTAPI_SIDECAR.md for the current API and detailed constraints.
+
+## Framework starters and HMR
+
+BrowserRuntime exposes a smaller set of browser-worker-compatible starter templates. VivariRuntime has a broader set of VM-backed project starters. These are different execution surfaces: do not infer that every Vivari starter runs under BrowserRuntime, or that one passing starter proves compatibility with every project using that framework.
+
+The framework-neutral HMR coordinator supports linked CSS replacement and a safe full reload for JavaScript/TypeScript changes when no compatible in-place adapter is registered. This release does not claim built-in React Fast Refresh, Vue HMR or Svelte HMR adapters. Framework-specific conformance must be recorded against the exact fixture and provider.
 
 ## Mini browser
-`miniBrowser(element, vivariRuntime)`: address bar for localhost ports, back, forward, reload. It does not open outside websites, and links clicked inside a page do not update the address bar.
 
-## Tried, not included
-BiwaScheme and php-wasm expect a DOM and failed in a worker.
+The mini browser is a navigation surface for local preview ports supplied by VivariRuntime. It is not a general-purpose browser for arbitrary public websites.
 
-## Python web frameworks
-`const s = await PythonServer.start(code, pythonServers.flask)` (or `django`, `fastapi`), then `s.request(path, { method, body, headers })`; `previewPython(element, s)` shows a browsable view.
-Tested in Chromium: GET, JSON POST and 404 for all three; in the IDE with Flask: form sign-in, redirect, session cookie, link navigation and request logs.
-Packages download from PyPI at start. `app` is called directly: no sockets, WebSockets, streaming or threads. The preview handles URL-encoded forms and inlines stylesheets; scripts, images and other static files loaded by URL, and file uploads, do not work. Django has no database set up.
+## Verification status
+
+Core unit tests and project/site tooling checks have passed for the 0.5.8 source implementation. Browser-served language/framework integration and the full browser/Vivari matrix must be judged from GitHub Actions evidence for the exact commit. A test blocked by unavailable prerequisites is not a pass; historical Chromium results for earlier fixtures do not substitute for 0.5.8 release evidence.

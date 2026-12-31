@@ -35,7 +35,7 @@
     "prepublishOnly": "npm run check:release && npm run typecheck && npm run test:release && npm run verify:pack",
     "browser": "node server/browser-server.mjs",
     "test:all": "npm run test && npm run test:integration && npm run test:templates && npm run test:vivari && npm run test:detector && npm run test:site",
-    "test:release": "npm run test && npm run test:integration && npm run test:vivari && npm run test:detector && npm run check:runtime-assets && npm run verify:runtime-dependencies && npm run check:runtime-assets && npm run verify:runtime-dependencies",
+    "test:release": "npm run test && npm run test:integration && npm run test:vivari && npm run test:detector && npm run check:runtime-assets && npm run verify:runtime-dependencies",
     "test:preview-bridge": "python3 tests/preview_bridge.py",
     "test:ide-ui": "python3 tests/ide_ui.py",
     "test:ide-api": "python3 tests/ide_api_bridge.py",

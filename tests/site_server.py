@@ -363,7 +363,7 @@ class SiteServerTests(unittest.TestCase):
             content = (ROOT / 'site' / filename).read_text(encoding='utf-8')
             self.assertNotIn('https://github.com/SYNAPSE-DVSPC/browser-runtime', content, filename)
         docs_page = (ROOT / 'site' / 'docs.html').read_text(encoding='utf-8')
-        self.assertIn('https://unpkg.com/@gc_synapse/browser-runtime@0.5.7/docs/public/', docs_page)
+        self.assertIn('https://unpkg.com/@gc_synapse/browser-runtime@beta/docs/public/', docs_page)
         self.assertIn('https://www.npmjs.com/package/@gc_synapse%2Fbrowser-runtime', docs_page)
         headers = (ROOT / 'site' / '_headers').read_text(encoding='utf-8')
         self.assertIn('Content-Security-Policy:', headers)

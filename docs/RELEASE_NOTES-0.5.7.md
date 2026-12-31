@@ -1,5 +1,7 @@
 # Browser Runtime 0.5.7 — runtime dependency installation
 
+Published to npm as @gc_synapse/browser-runtime@0.5.7 on 2026-12-27.
+
 ## Runtime dependencies are part of the install contract
 
 The SDK previously declared its browser-loaded language runtimes, IDE editor assets and remote-browser Node modules as `devDependencies`. They were present in the development checkout but npm did not install them for downstream applications. That was inconsistent with runtime code that loads their files from the application's `/node_modules/` URL.
