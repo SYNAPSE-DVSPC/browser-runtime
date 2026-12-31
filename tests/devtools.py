@@ -96,64 +96,7 @@ try:
         pg.goto(base + '/ide/?t=vanilla&runtime=vivari')
         pg.wait_for_function("document.querySelector('#status').textContent==='Ready'", timeout=150000)
         # Ready alone does not prove the terminal shell is accepting input.
-        pg.wait_for_function("() => Array.from({length:window.term?.buffer?.active?.length || 0}, (_, i) => window.term.buffer.active.getLine(i).translateToString(true)).some(line => line.includes('vanilla
-        uploaded = pg.evaluate("agent.call('upload_files',{files:[{path:'agent-upload/src/Agent.jsx',content:'export default function Agent(){ return <h1>agent upload</h1> }'},{path:'agent-upload/public/asset.bin',contentBase64:'AAEC/w=='}]})")
-        pg.wait_for_function("async () => (await rt.readText('agent-upload/src/Agent.jsx')).includes('agent upload')")
-        check('IDE AI agent uploads nested source and binary files through HTTP endpoint', uploaded['filesWritten'] == 2 and uploaded['bytesWritten'] > 0, uploaded)
-        pg.locator('#upload-files-input').set_input_files({'name': 'manual-upload.txt', 'mimeType': 'text/plain', 'buffer': b'uploaded from picker'})
-        try:
-            pg.wait_for_function(
-                "document.querySelector('#status')?.textContent?.startsWith('Upload complete') || document.querySelector('#status')?.textContent === 'Upload failed'",
-                timeout=30000,
-            )
-        except Exception as error:
-            picker_status = pg.locator('#status').inner_text()
-            upload_logs = pg.evaluate("agent.call('logs',{source:'upload',limit:20})")
-            check('IDE file picker uploads into current workspace', False, {'status': picker_status, 'error': str(error), 'uploadLogs': upload_logs})
-        else:
-            picker_status = pg.locator('#status').inner_text()
-            if picker_status.startswith('Upload complete'):
-                try:
-                    # readText rejects with ENOENT while the upload is still queued;
-                    # Playwright treats a rejected async predicate as a test failure
-                    # instead of polling again, so treat a missing file as not-ready.
-                    pg.wait_for_function("async () => { try { return (await rt.readText('manual-upload.txt')) === 'uploaded from picker'; } catch { return false; } }", timeout=10000)
-                    check('IDE file picker uploads into current workspace', True)
-                except Exception as error:
-                    upload_logs = pg.evaluate("agent.call('logs',{source:'upload',limit:20})")
-                    check('IDE file picker uploads into current workspace', False, {'status': picker_status, 'error': str(error), 'uploadLogs': upload_logs})
-            else:
-                upload_logs = pg.evaluate("agent.call('logs',{source:'upload',limit:20})")
-                check('IDE file picker uploads into current workspace', False, {'status': picker_status, 'uploadLogs': upload_logs})
-        pg.click('#run'); v = pg.frame_locator('#view iframe'); v.get_by_text('Count 0').wait_for(timeout=150000)
-        pg.evaluate("""agent.call('write_file',{path:'main.js',content:"console.log('from app');document.body.append('edited');setTimeout(()=>{throw new Error('app boom')},200)"})""")
-        v.get_by_text('edited').wait_for(timeout=30000); pg.wait_for_timeout(1500)
-        logs = pg.evaluate("agent.call('logs',{source:'preview'})")
-        check('IDE agent sees preview console and errors', any('from app' in e['text'] for e in logs) and any('app boom' in e['text'] and e['level'] == 'error' for e in logs), logs)
-        run = pg.evaluate("agent.call('run',{command:'node',args:['-e','process.exit(3)']})"); check('IDE agent gets exit codes', run['exitCode'] == 3, run)
-        pg.click('#dev'); pg.locator('#devpanel .dt-list').get_by_text('from app').first.wait_for(timeout=5000); check('IDE DevTools panel', True)
-except Exception as e:
-    failed = True; print('FAIL', str(e)[:500])
-finally:
-    if bs.poll() is None:
-        bs.terminate()
-        try: bs.wait(timeout=5)
-        except subprocess.TimeoutExpired:
-            bs.kill(); bs.wait(timeout=5)
-    if bs.stdout: bs.stdout.close()
-    # Stop each accept loop before closing its socket. server() owns a separate
-    # preview HTTP server thread as well as the IDE HTTP server.
-    site.shutdown(); site_thread.join(timeout=5); site.server_close()
-    s.shutdown(); ide_thread.join(timeout=5); s.server_close()
-    preview_server = getattr(s, 'preview_server', None)
-    preview_thread = getattr(s, 'preview_thread', None)
-    if preview_server:
-        preview_server.shutdown()
-        if preview_thread:
-            preview_thread.join(timeout=5)
-        preview_server.server_close()
-sys.exit(bool(failed))
-))", timeout=30000)
+        pg.wait_for_function("() => Array.from({length:window.term?.buffer?.active?.length || 0}, (_, i) => window.term.buffer.active.getLine(i).translateToString(true)).some(line => line.includes('vanilla$'))", timeout=30000)
         uploaded = pg.evaluate("agent.call('upload_files',{files:[{path:'agent-upload/src/Agent.jsx',content:'export default function Agent(){ return <h1>agent upload</h1> }'},{path:'agent-upload/public/asset.bin',contentBase64:'AAEC/w=='}]})")
         pg.wait_for_function("async () => (await rt.readText('agent-upload/src/Agent.jsx')).includes('agent upload')")
         check('IDE AI agent uploads nested source and binary files through HTTP endpoint', uploaded['filesWritten'] == 2 and uploaded['bytesWritten'] > 0, uploaded)
