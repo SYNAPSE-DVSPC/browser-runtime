@@ -214,7 +214,7 @@ The conformance lab records `pass`, `fail`, `blocked` and `not run` independentl
 
 The bundled React and Vue starter projects in the IDE's **Browser Runtime** mode have been manually verified in a real browser: both render and their starter interactions work. This confirms those first-party starter paths; it is not a claim that arbitrary React/Vue projects, every package, or every Vite configuration is compatible with the constrained worker runtime.
 
-The automated Chromium template-conformance job still reports failures for these two cases (the preview frame is reported as `chrome-error://chromewebdata/` even though the starter paths have been manually confirmed working). Treat this as an unresolved automated-test/harness discrepancy, not as evidence that the React and Vue starter features themselves are broken. The template job remains non-blocking while its browser setup, preview selection and assertions are reconciled with the manually verified workflow.
+In the GitHub Actions experimental template run for source commit e70f88b, React and Vue passed along with 16 other fixtures. The only failure was Preact: Vite reported ready and emitted an HMR update, but the preview frame remained blank until the harness timed out; console errors, page errors and failed requests were empty. This job is explicitly non-blocking, but the Preact result remains an unresolved conformance failure. These results apply only to the listed fixtures, not arbitrary projects using those frameworks.
 
 ## Security model
 

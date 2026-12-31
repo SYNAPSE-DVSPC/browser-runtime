@@ -31,6 +31,7 @@ The implementation items below are delivered. Unsupported capabilities are liste
 - [x] TypeScript typecheck and production bundle build passed.
 - [x] Release metadata validation passed.
 - [x] Upgrade Sucrase to 3.35.1 and regenerate the lockfile; npm audit --audit-level=moderate reports zero vulnerabilities.
+- [x] Regenerate the root and npm-distributed third-party license inventories from the current lockfile graph.
 - [x] Packed consumer verification passed with clean Node and TypeScript consumers; package contained 75 files.
 - [x] Default optional-dependency install and runtime-asset verification passed.
 - [x] Site-server suite: 32/32 tests passed.
@@ -52,12 +53,12 @@ The HMR coordinator, adapter contract, first-party preview bridge and safe reloa
 
 ## Mandatory release gates
 
-- [ ] GitHub Actions core matrix passes on Node 22, 24 and 26 for the final release commit.
-- [ ] GitHub Actions browser/IDE/Vivari release-integration job passes for the final release commit.
-- [ ] Review the separate non-blocking experimental template-conformance report.
+- [x] GitHub Actions core matrix passed on Node 22, 24 and 26 for source commit e70f88b.
+- [x] GitHub Actions browser/IDE/Vivari release-integration passed for source commit e70f88b; the complete npm run test:release sequence passed.
+- [x] Review the non-blocking experimental template report: 18/19 fixtures passed; Preact failed with a blank-preview timeout despite Vite ready and no console/page/failed-request diagnostics.
 - [ ] Run prepublishOnly, which runs check:release, typecheck, test:release and verify:pack.
 - [ ] Inspect the final npm tarball and verify its contents.
 - [ ] Publish from the authorized npm maintainer account and confirm npm version/dist-tags.
 - [ ] Create the matching GitHub tag/release after validation.
 
-The S.TERM image used for local development could not launch Chromium because OS shared libraries including libglib-2.0.so.0 were missing; Firefox and WebKit binaries were not installed. Therefore the local browser/Vivari end-to-end matrix was not counted as passed. The GitHub Actions browser/Vivari release-integration job is the required environment for that gate.
+The S.TERM image used for local development could not launch Chromium because OS shared libraries including libglib-2.0.so.0 were missing; Firefox and WebKit binaries were not installed. The GitHub Actions hosted browser/IDE/Vivari release-integration job passed on source commit e70f88b. The separate non-blocking template run passed 18/19 fixtures; Preact's preview frame remained blank although Vite was ready and no console/page/failed-request errors were recorded. Treat this as an unresolved Preact conformance failure, not a blocking release-gate failure.

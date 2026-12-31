@@ -33,7 +33,9 @@ A source commit on main does not publish to npm. The 0.5.8 package must pass the
 - IDE UI, preview bridge, upload, IDE API, surface startup, launcher and runtime-asset checks passed.
 - After replacing the timer-order concurrency fixture with a port-readiness barrier, the latest local npm test run passed 72/72.
 - Sucrase 3.35.1 replaced the prior glob/minimatch dependency chain; npm audit --audit-level=moderate reports zero vulnerabilities.
+- Root and publishable third-party license inventories were regenerated from the current production/optional lockfile graph.
 - Browser/Vivari end-to-end matrix was not verified in the S.TERM image because Chromium could not launch without system libraries including libglib-2.0.so.0; Firefox and WebKit were not installed.
+- GitHub Actions core matrix passed on Node 22, 24 and 26, and the blocking browser/IDE/Vivari release-integration job passed on source commit e70f88b.
 
 ## Shipped-scope boundaries
 
@@ -43,8 +45,8 @@ The release does not include built-in React Fast Refresh, Vue HMR or Svelte HMR 
 
 ## Publication gates
 
-- Confirm all GitHub Actions core jobs and the mandatory browser/Vivari release-integration job pass for the final release commit.
-- Review the separate non-blocking template-conformance report.
+- GitHub Actions core jobs and the mandatory browser/IDE/Vivari release-integration job passed for source commit e70f88b; the final tagged release-validation workflow will rerun the required gate.
+- Review the separate non-blocking template-conformance report: 18/19 passed; Preact had a blank-preview timeout although Vite reported ready and no browser diagnostics were recorded.
 - Run the prepublishOnly gate from a supported Node.js environment.
 - Inspect the generated npm tarball and verify package contents.
 - Publish from the authorized npm maintainer account, then verify the published version and dist-tags directly with npm.

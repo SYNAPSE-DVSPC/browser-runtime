@@ -20,7 +20,7 @@ For source changes and release commits, follow the existing `main`-branch workfl
 2. Check whether the target version already exists: npm view @gc_synapse/browser-runtime@0.5.8 version. If it exists, do not overwrite it or reuse the version; inspect the registry and choose a new version.
 3. Confirm package metadata with `npm run check:release` and run `npm audit --audit-level=moderate`; resolve any moderate, high or critical findings before publication.
 4. Run the mandatory clean-install and release gate below. Do not treat unavailable dependencies, browsers or external services as passing.
-5. Review the separate template-conformance report. The bundled React/Vue Browser Runtime IDE starters were manually confirmed in a real browser on 2026-12-27; the automated preview assertions remain discrepant and non-blocking. Do not misstate either result.
+5. Review the separate non-blocking template-conformance report for the exact commit. On source commit e70f88b, 18/19 fixtures passed. Preact alone failed: Vite reported ready and HMR activity, but the preview frame remained blank until timeout; console errors, page errors and failed requests were empty. Record this as an unresolved Preact conformance failure, not a passed fixture or an established product-wide failure.
 6. Inspect `npm pack --dry-run --json` and the actual tarball produced by `npm pack`. Confirm only intended runtime files, declarations, documentation and licenses are included.
 7. Review the security boundary and all third-party licenses. The browser worker is not a hostile-code sandbox.
 8. Confirm the public marketing website is deployed separately from `site/`; the website is intentionally excluded from the npm SDK tarball. See [the site hosting guide](../SITE-HOSTING.md).
@@ -45,7 +45,7 @@ npm publish --dry-run --access public --tag beta
 
 `test:release` is the mandatory release gate. It runs the core runtime, browser/IDE/language/Python/remote-browser/agent, Runtime Intelligence, public-site/preview security, Vivari adapter checks, installed asset audit and full optional-feature consumer verification. It intentionally does not make experimental template conformance a publication blocker.
 
-`test:templates` still runs the full template battery and remains visible in CI as a separate non-blocking conformance job. The bundled React and Vue starters in Browser Runtime mode were manually confirmed to render and respond in a real browser. The automated Chromium template harness still reports preview failures for those cases, so this is tracked as a harness discrepancy—not a confirmed product failure. Manual evidence is limited to the bundled fixtures, not arbitrary React/Vue applications.
+The test:templates command runs the experimental template battery as a separate non-blocking conformance job. On source commit e70f88b, React, Vue, Svelte, Solid, Lit, Express, Express-SQLite, Fastify, Koa, Hono, GraphQL, Socket.IO, Python, SQLite, PostgreSQL, Lua, Ruby and Prolog passed. Preact timed out with a blank preview despite Vite ready/HMR activity and no console/page/failed-request diagnostics. Keep the Preact result visible as unresolved; a passing bundled starter remains limited to its tested fixture and does not imply arbitrary-project compatibility.
 
 A missing browser or runtime prerequisite in a mandatory test must be recorded as blocked, not passed.
 

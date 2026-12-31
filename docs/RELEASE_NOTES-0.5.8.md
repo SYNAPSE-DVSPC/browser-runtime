@@ -2,7 +2,7 @@
 
 ## Dependency audit
 
-Sucrase is updated to 3.35.1. This removes the previous transitive glob@10.5.0 / minimatch@9.0.9 dependency chain. The regenerated package lockfile passes npm audit --audit-level=moderate with zero reported vulnerabilities. The audit is now part of the mandatory publication workflow.
+Sucrase is updated to 3.35.1. This removes the previous transitive glob@10.5.0 / minimatch@9.0.9 dependency chain. The regenerated package lockfile passes npm audit --audit-level=moderate with zero reported vulnerabilities. Both docs/licenses.txt and the npm-distributed docs/public/licenses.txt were regenerated from the reachable production and optional dependency graph. The audit is now part of the mandatory publication workflow.
 
 ## Project configuration
 
@@ -52,7 +52,7 @@ New SDK surface:
 
 The Browser Runtime SDK's current TS/JSX compiler uses Sucrase AST transforms. It does not use the regex-based TypeScript rewriting path identified in the separate SYNAPSE preview investigation. A regression test now verifies that boolean values in typed object literals such as `meta: { public: true }` survive SDK transpilation.
 
-The separate SYNAPSE/browser-preview regex transpiler issue still needs to be fixed in its own project; this release does not claim that it has been repaired by the SDK compiler audit.
+This SDK regression test is scoped to the Browser Runtime compiler. It does not evaluate or make a status claim about the separate SYNAPSE preview transpilation pipeline.
 
 ## Verification evidence
 
@@ -81,6 +81,6 @@ The 0.5.8 implementation includes configuration resolution, provider-backed comm
 
 This release does not claim cloud deployment provisioning, built-in React Fast Refresh/Vue HMR/Svelte HMR, browser-mounted application verification without an automation adapter, or a standalone SDK MCP server. Those capabilities are not simulated by the APIs in this release.
 
-After replacing the timer-order concurrency fixture with a port-readiness barrier, the latest local npm test run passed 72/72 tests. The new dependency tree also passed npm audit --audit-level=moderate with zero vulnerabilities. GitHub Actions must still confirm the core matrix for the exact release commit.
+After replacing the timer-order concurrency fixture with a port-readiness barrier, the latest local npm test run passed 72/72 tests. The new dependency tree also passed npm audit --audit-level=moderate with zero vulnerabilities. The GitHub Actions core matrix passed on Node 22, 24 and 26 for source commit e70f88b. The blocking browser/IDE/Vivari release-integration job also passed on that commit, including the complete npm run test:release sequence.
 
-The local S.TERM environment could not launch Chromium because required OS libraries were absent, so its browser/Vivari matrix was not counted as a pass. The required GitHub Actions browser/Vivari release-integration job is the authoritative verification for the exact release commit. npm publication must follow a successful mandatory release job and final tarball inspection.
+The local S.TERM environment could not launch Chromium because required OS libraries were absent, so its local browser/Vivari matrix was not counted as a pass. GitHub Actions provided the hosted browser/Vivari environment and the mandatory release-integration job passed on source commit e70f88b. The separate experimental template job passed 18 of 19 fixtures; Preact timed out waiting for preview content despite Vite reporting ready and no console/page/failed-request diagnostics. This is non-blocking but remains an open Preact conformance failure. npm publication must follow final tarball inspection.

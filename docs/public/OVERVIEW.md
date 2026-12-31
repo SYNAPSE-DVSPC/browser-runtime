@@ -49,7 +49,7 @@ Browser Runtime is led by [GC (gc-ed-ship)](https://github.com/gc-ed-ship) and m
 
 Each adapter or project fixture must identify the exact runtime/framework version, configuration, environment, dependencies, startup/readiness result, rendered preview, interaction/API/database checks, limitations, failures and blocked prerequisites. Recognition, qualification, install, process start, HTTP health, browser render and interaction verification remain separate states.
 
-An earlier full core run passed 72/72. A subsequent full rerun exposed a scheduling-sensitive concurrency fixture based on timer ordering; that fixture has been replaced with a port-readiness barrier so both worker snapshots exist before competing writes. The final core status must be confirmed from GitHub Actions for the exact release commit. The browser/Vivari integration matrix likewise requires the exact CI evidence and must not be represented as successful merely because the package builds or an HTTP route responds.
+The latest local core run passed 72/72 after replacing a timer-order concurrency fixture with a port-readiness barrier. The dependency audit reports zero vulnerabilities. For source commit e70f88b, the GitHub Actions core matrix passed on Node 22, 24 and 26 and the blocking browser/IDE/Vivari release-integration job passed. The separate non-blocking template run passed 18/19 fixtures; Preact's preview remained blank after Vite reported ready, with no console/page/failed-request diagnostics. This remains an unresolved Preact conformance failure.
 
 ## Manual evidence and automated conformance
 

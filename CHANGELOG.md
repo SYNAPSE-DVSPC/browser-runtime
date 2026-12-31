@@ -5,6 +5,7 @@ Notable user-facing changes are recorded here. Detailed engineering notes live i
 ## 0.5.8 — Source candidate (2026-12-31)
 
 - Updated Sucrase to 3.35.1, removing the older transitive glob/minimatch dependency path; the regenerated lockfile now passes npm audit --audit-level=moderate with zero known vulnerabilities.
+- Regenerated root and npm-distributed third-party license inventories from the current production and optional dependency lockfile graph.
 - Added a configuration resolver for SYNAPSE `.synapse/project.yml` and native Browser Runtime YAML/JSON configuration.
 - Added normalized, provenance-aware execution plans covering commands, runtime, preview, production, deployment, environment references and verification.
 - Added a framework-neutral HMR coordinator with debounced workspace watching, reverse dependency tracking, versioned MessagePort transport and a safe reload fallback.
@@ -19,7 +20,7 @@ Notable user-facing changes are recorded here. Detailed engineering notes live i
 - Added the `browser-runtime-check` CLI and runtime-asset verification for language engines, Monaco, xterm, Playwright and WebSocket assets.
 - Added clean packed-tarball checks for both a deliberately core-only install and the default full optional-feature install.
 - Documented that Vivari's `@vivari/core` remains a separately installed host provider, so an application owns one VM kernel.
-- Published @gc_synapse/browser-runtime@0.5.7 to npm. The registry currently reports both latest and beta dist-tags at 0.5.7.
+- Published @gc_synapse/browser-runtime@0.5.7 to npm on 2026-12-27. At publication, the registry reported both latest and beta dist-tags at 0.5.7.
 - Routed remote Chromium through an IP-validating proxy for HTTP, HTTPS CONNECT and WebSocket traffic; connections are pinned to their validated destination address.
 - Prevented worker execution from reporting success while fetch/body reads are pending; added HTTP request headers/bodies, binary filesystem writes and `path.dirname`/correct relative `path.join` behavior.
 - Tightened runtime lockfile tarball validation to the exact configured registry origin and package/version path.
