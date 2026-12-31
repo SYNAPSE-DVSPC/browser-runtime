@@ -4,6 +4,7 @@ Notable user-facing changes are recorded here. Detailed engineering notes live i
 
 ## 0.5.8 — Source candidate (2026-12-31)
 
+- Updated Sucrase to 3.35.1, removing the older transitive glob/minimatch dependency path; the regenerated lockfile now passes npm audit --audit-level=moderate with zero known vulnerabilities.
 - Added a configuration resolver for SYNAPSE `.synapse/project.yml` and native Browser Runtime YAML/JSON configuration.
 - Added normalized, provenance-aware execution plans covering commands, runtime, preview, production, deployment, environment references and verification.
 - Added a framework-neutral HMR coordinator with debounced workspace watching, reverse dependency tracking, versioned MessagePort transport and a safe reload fallback.

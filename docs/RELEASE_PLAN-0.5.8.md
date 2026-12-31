@@ -30,11 +30,12 @@ The implementation items below are delivered. Unsupported capabilities are liste
 - [x] Project Intelligence suite: 17/17 tests passed.
 - [x] TypeScript typecheck and production bundle build passed.
 - [x] Release metadata validation passed.
+- [x] Upgrade Sucrase to 3.35.1 and regenerate the lockfile; npm audit --audit-level=moderate reports zero vulnerabilities.
 - [x] Packed consumer verification passed with clean Node and TypeScript consumers; package contained 75 files.
 - [x] Default optional-dependency install and runtime-asset verification passed.
 - [x] Site-server suite: 32/32 tests passed.
 - [x] IDE UI, preview bridge, upload, IDE API, surface-startup and launcher checks passed.
-- [ ] Rerun the full core suite after replacing the timer-order concurrency fixture with a port-readiness barrier; the latest local rerun was 71/72 because the old timing-sensitive test inverted under load.
+- [x] Rerun the full core suite after replacing the timer-order concurrency fixture with a port-readiness barrier; latest local npm test passed 72/72.
 
 ## Explicit boundaries of 0.5.8
 

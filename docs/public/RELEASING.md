@@ -18,7 +18,7 @@ For source changes and release commits, follow the existing `main`-branch workfl
 
 1. Confirm `npm whoami` is the account authorized to publish `@gc_synapse/browser-runtime`.
 2. Check whether the target version already exists: npm view @gc_synapse/browser-runtime@0.5.8 version. If it exists, do not overwrite it or reuse the version; inspect the registry and choose a new version.
-3. Confirm package metadata with `npm run check:release`.
+3. Confirm package metadata with `npm run check:release` and run `npm audit --audit-level=moderate`; resolve any moderate, high or critical findings before publication.
 4. Run the mandatory clean-install and release gate below. Do not treat unavailable dependencies, browsers or external services as passing.
 5. Review the separate template-conformance report. The bundled React/Vue Browser Runtime IDE starters were manually confirmed in a real browser on 2026-12-27; the automated preview assertions remain discrepant and non-blocking. Do not misstate either result.
 6. Inspect `npm pack --dry-run --json` and the actual tarball produced by `npm pack`. Confirm only intended runtime files, declarations, documentation and licenses are included.
@@ -35,6 +35,7 @@ python -m pip install -r requirements-test.txt
 python -m playwright install chromium
 sh scripts/setup-vivari.sh
 npm run check:release
+npm audit --audit-level=moderate
 npm run typecheck
 npm run check:runtime-assets
 npm run test:release

@@ -1,6 +1,6 @@
 # Browser Runtime — product overview
 
-## What the SDK provides
+## What we are building
 
 Browser Runtime is a browser-first developer runtime SDK and product workspace. It combines read-only project discovery, declarative project configuration, capability-aware execution, a first-party playground/IDE, optional VM integration, preview, diagnostics and shared human/agent tooling.
 

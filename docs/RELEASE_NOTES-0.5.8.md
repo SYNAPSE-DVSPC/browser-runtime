@@ -1,5 +1,9 @@
 # Browser Runtime 0.5.8 — configurable execution and HMR foundation
 
+## Dependency audit
+
+Sucrase is updated to 3.35.1. This removes the previous transitive glob@10.5.0 / minimatch@9.0.9 dependency chain. The regenerated package lockfile passes npm audit --audit-level=moderate with zero reported vulnerabilities. The audit is now part of the mandatory publication workflow.
+
 ## Project configuration
 
 Browser Runtime 0.5.8 introduces a declarative project configuration resolver. It reads `.synapse/project.yml` / `.synapse/project.yaml` and Browser Runtime YAML/JSON configuration files as inert data, then normalizes configuration into a versioned execution plan.
@@ -77,6 +81,6 @@ The 0.5.8 implementation includes configuration resolution, provider-backed comm
 
 This release does not claim cloud deployment provisioning, built-in React Fast Refresh/Vue HMR/Svelte HMR, browser-mounted application verification without an automation adapter, or a standalone SDK MCP server. Those capabilities are not simulated by the APIs in this release.
 
-The earlier full core run passed 72/72 tests. A later full rerun exposed a scheduling-sensitive concurrency fixture that relied on timer ordering; it has been replaced with a port-readiness barrier so both worker snapshots exist before the competing writes. The final core status must be confirmed by GitHub Actions for the exact release commit.
+After replacing the timer-order concurrency fixture with a port-readiness barrier, the latest local npm test run passed 72/72 tests. The new dependency tree also passed npm audit --audit-level=moderate with zero vulnerabilities. GitHub Actions must still confirm the core matrix for the exact release commit.
 
 The local S.TERM environment could not launch Chromium because required OS libraries were absent, so its browser/Vivari matrix was not counted as a pass. The required GitHub Actions browser/Vivari release-integration job is the authoritative verification for the exact release commit. npm publication must follow a successful mandatory release job and final tarball inspection.

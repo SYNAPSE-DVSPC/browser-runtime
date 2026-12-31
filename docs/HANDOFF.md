@@ -31,7 +31,8 @@ A source commit on main does not publish to npm. The 0.5.8 package must pass the
 - Project detector: 17/17 tests passed.
 - Site-server: 32/32 tests passed.
 - IDE UI, preview bridge, upload, IDE API, surface startup, launcher and runtime-asset checks passed.
-- A later full-suite rerun exposed one scheduling-sensitive concurrency test failure (71/72); that test has been rewritten to synchronize both workers on port readiness instead of relying on 20 ms/80 ms timer order. The updated full suite must pass in CI before publication.
+- After replacing the timer-order concurrency fixture with a port-readiness barrier, the latest local npm test run passed 72/72.
+- Sucrase 3.35.1 replaced the prior glob/minimatch dependency chain; npm audit --audit-level=moderate reports zero vulnerabilities.
 - Browser/Vivari end-to-end matrix was not verified in the S.TERM image because Chromium could not launch without system libraries including libglib-2.0.so.0; Firefox and WebKit were not installed.
 
 ## Shipped-scope boundaries

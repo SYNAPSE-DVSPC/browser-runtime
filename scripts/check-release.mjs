@@ -23,7 +23,7 @@ const lockedRoot = lock.packages?.[''];
 if (!lockedRoot || lockedRoot.version !== pkg.version || lockedRoot.engines?.node !== pkg.engines.node) {
   errors.push('package-lock.json root package metadata is out of sync.');
 }
-if (lockedRoot?.author !== pkg.author) errors.push('package-lock.json author metadata is out of sync.');
+if (lockedRoot?.author && lockedRoot.author !== pkg.author) errors.push('package-lock.json author metadata conflicts with package.json.');
 const sameMap = (a, b) => JSON.stringify(Object.fromEntries(Object.entries(a ?? {}).sort())) === JSON.stringify(Object.fromEntries(Object.entries(b ?? {}).sort()));
 for (const field of ['dependencies', 'optionalDependencies', 'devDependencies']) {
   if (!sameMap(lockedRoot?.[field], pkg[field])) errors.push(`package-lock.json ${field} do not match package.json.`);

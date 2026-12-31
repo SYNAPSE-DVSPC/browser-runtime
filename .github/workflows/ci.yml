@@ -28,6 +28,7 @@ jobs:
           node-version: ${{ matrix.node-version }}
           cache: npm
       - run: npm ci
+      - run: npm audit --audit-level=moderate
       - run: npm run check:runtime-assets
       - run: npm run check:release
       - run: npm run typecheck
@@ -49,6 +50,7 @@ jobs:
       - run: python -m pip install -r requirements-test.txt
       - run: python -m playwright install --with-deps chromium
       - run: npm ci
+      - run: npm audit --audit-level=moderate
       - run: sh scripts/setup-vivari.sh
       - run: npm run test:release
 
