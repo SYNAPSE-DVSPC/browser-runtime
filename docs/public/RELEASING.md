@@ -4,7 +4,7 @@ Browser Runtime is pre-1.0. Version 0.5.7 is currently published on npm, and the
 
 ## Project identity
 
-For the first upload to the organization repository, follow [GitHub setup](../GITHUB-SETUP.md); the intended branch is `main`.
+For source changes and release commits, follow the existing `main`-branch workflow in [GitHub setup](../GITHUB-SETUP.md). The repository is already established; do not initialize a new repository or replace its history.
 
 - npm package: `@gc_synapse/browser-runtime`
 - Public website: https://browser-runtime.udoedimek3.workers.dev/
