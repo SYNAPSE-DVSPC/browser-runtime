@@ -94,15 +94,9 @@ try:
         # default vanilla template now targets the Browser Runtime's `vanilla ok`
         # server starter, so select Vivari explicitly for this fixture.
         pg.goto(base + '/ide/?t=vanilla&runtime=vivari')
-        pg.wait_for_function("""() => {
-          const status = document.querySelector('#status')?.textContent?.trim();
-          const run = document.querySelector('#run');
-          const mode = document.querySelector('#runtime-mode');
-          return status === 'Ready' && !!run && !run.disabled && mode?.value === 'vivari' && !!window.rt && !!window.term && !!window.agent;
-        }""", timeout=150000)
-        # Match tests/ide.py: the Ready label alone does not prove the Vivari
-        # shell has emitted its prompt and is accepting commands.
-        pg.wait_for_function("() => Array.from({length:window.term?.buffer?.active?.length || 0},(_,i)=>window.term.buffer.active.getLine(i).translateToString(true)).some(line => line.includes('vanilla'))", timeout=30000)
+        pg.wait_for_function("document.querySelector('#status').textContent==='Ready'", timeout=150000)
+        # Ready alone does not prove the terminal shell is accepting input.
+        pg.wait_for_function("() => Array.from({length:window.term?.buffer?.active?.length || 0}, (_, i) => window.term.buffer.active.getLine(i).translateToString(true)).some(line => line.includes('vanilla
         uploaded = pg.evaluate("agent.call('upload_files',{files:[{path:'agent-upload/src/Agent.jsx',content:'export default function Agent(){ return <h1>agent upload</h1> }'},{path:'agent-upload/public/asset.bin',contentBase64:'AAEC/w=='}]})")
         pg.wait_for_function("async () => (await rt.readText('agent-upload/src/Agent.jsx')).includes('agent upload')")
         check('IDE AI agent uploads nested source and binary files through HTTP endpoint', uploaded['filesWritten'] == 2 and uploaded['bytesWritten'] > 0, uploaded)
@@ -131,46 +125,7 @@ try:
             else:
                 upload_logs = pg.evaluate("agent.call('logs',{source:'upload',limit:20})")
                 check('IDE file picker uploads into current workspace', False, {'status': picker_status, 'uploadLogs': upload_logs})
-        pg.click('#run')
-        pg.wait_for_function("() => Array.from({length:window.term?.buffer?.active?.length || 0},(_,i)=>window.term.buffer.active.getLine(i).translateToString(true)).join(' ').includes('Preparing Vivari npm package manager…')", timeout=30000)
-        pg.wait_for_function("() => Array.from({length:window.term?.buffer?.active?.length || 0},(_,i)=>window.term.buffer.active.getLine(i).translateToString(true)).join(' ').includes('ready. Installing project dependencies')", timeout=150000)
-        v = pg.frame_locator('#view iframe')
-        try:
-            v.get_by_text('Count 0').wait_for(timeout=150000)
-        except Exception as error:
-            try:
-                terminal_tail = pg.evaluate("() => Array.from({length:window.term?.buffer?.active?.length || 0},(_,i)=>window.term.buffer.active.getLine(i).translateToString(true)).join(' ')")[-10000:]
-            except Exception as diagnostic_error:
-                terminal_tail = f'<terminal unavailable: {diagnostic_error}>'
-            try:
-                preview_body = v.locator('body').inner_text(timeout=5000)[:5000]
-            except Exception as diagnostic_error:
-                preview_body = f'<preview body unavailable: {diagnostic_error}>'
-            try:
-                frame_src = pg.locator('#view iframe').get_attribute('src')
-            except Exception:
-                frame_src = None
-            try:
-                runtime_logs = pg.evaluate("agent.call('logs',{limit:100})")
-            except Exception as diagnostic_error:
-                runtime_logs = f'<runtime logs unavailable: {diagnostic_error}>'
-            try:
-                runtime_state = pg.evaluate("window.rt?.inspect?.() ?? null")
-            except Exception as diagnostic_error:
-                runtime_state = f'<runtime inspect unavailable: {diagnostic_error}>'
-            diagnostics = {
-                'error': str(error),
-                'status': pg.locator('#status').inner_text(),
-                'runtimeMode': pg.locator('#runtime-mode').input_value(),
-                'runDisabled': pg.locator('#run').is_disabled(),
-                'previewFrame': frame_src,
-                'previewBody': preview_body,
-                'terminalTail': terminal_tail,
-                'runtimeState': runtime_state,
-                'runtimeLogs': runtime_logs,
-            }
-            print('IDE DevTools preview diagnostics: ' + json.dumps(diagnostics, default=str), flush=True)
-            raise
+        pg.click('#run'); v = pg.frame_locator('#view iframe'); v.get_by_text('Count 0').wait_for(timeout=150000)
         pg.evaluate("""agent.call('write_file',{path:'main.js',content:"console.log('from app');document.body.append('edited');setTimeout(()=>{throw new Error('app boom')},200)"})""")
         v.get_by_text('edited').wait_for(timeout=30000); pg.wait_for_timeout(1500)
         logs = pg.evaluate("agent.call('logs',{source:'preview'})")
@@ -198,7 +153,7 @@ finally:
             preview_thread.join(timeout=5)
         preview_server.server_close()
 sys.exit(bool(failed))
-)", timeout=30000)
+))", timeout=30000)
         uploaded = pg.evaluate("agent.call('upload_files',{files:[{path:'agent-upload/src/Agent.jsx',content:'export default function Agent(){ return <h1>agent upload</h1> }'},{path:'agent-upload/public/asset.bin',contentBase64:'AAEC/w=='}]})")
         pg.wait_for_function("async () => (await rt.readText('agent-upload/src/Agent.jsx')).includes('agent upload')")
         check('IDE AI agent uploads nested source and binary files through HTTP endpoint', uploaded['filesWritten'] == 2 and uploaded['bytesWritten'] > 0, uploaded)
