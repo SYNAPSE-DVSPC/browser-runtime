@@ -14,6 +14,10 @@ It is not another editor skin and it is not a claim that every Node.js or server
 
 **Development requirements:** Node.js 22 or newer for installation, builds, tests and the optional server-side browser service. The default `BrowserRuntime` execution engine runs in a browser Worker and requires browser APIs such as `Worker`, `IndexedDB` and Web Crypto; it is not a Node.js process runner. The CI matrix covers supported Node.js LTS lines 22, 24 and 26.
 
+## Project configuration and HMR
+
+Browser Runtime can consume `.synapse/project.yml` or `browser-runtime.config.yaml` / `browser-runtime.config.json` and resolve a normalized project execution plan without evaluating config code. The Browser Runtime SDK also exposes a framework-neutral HMR coordinator with built-in linked-CSS updates and a safe reload fallback. See [external project configuration](docs/public/CONFIGURATION.md) for the schema, precedence rules and APIs.
+
 ## The product
 
 Browser Runtime combines four surfaces:

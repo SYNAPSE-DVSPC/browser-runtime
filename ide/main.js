@@ -585,11 +585,28 @@ try {
     select.onchange = () => { const port = Number(select.value); if (ports.has(port)) navigate(port); };
     const go = () => { const match = /^(?:https?:\/\/)?(?:localhost|127\.0\.0\.1):(\d+)(\/.*)?$/.exec(address.value.trim()); if (!match) { $('preview-state').textContent = 'Use localhost:<port>/<path>'; return; } navigate(Number(match[1]), match[2] || '/'); };
     address.onkeydown = event => { if (event.key === 'Enter') go(); }; host.querySelector('[data-action=go]').onclick = go;
-    host.querySelector('[data-action=reload]').onclick = () => { if (selectedPort) navigate(selectedPort, address.value.replace(/^.*:\d+/, '') || '/'); };
+    const reload = () => { if (selectedPort) navigate(selectedPort, address.value.replace(/^.*:[0-9]+/, '') || '/'); };
+    host.querySelector('[data-action=reload]').onclick = reload;
     frame.addEventListener('load', () => { if (frame.src && frame.src !== 'about:blank') $('preview-state').textContent = `Live preview · ${selectedPort}`; });
-    sync(); return { destroy() { off(); host.replaceChildren(); }, get frame() { return frame; }, ports };
+    sync(); return { destroy() { off(); host.replaceChildren(); }, reload, get frame() { return frame; }, ports };
   };
   let mini = runtimeMode === 'vivari' ? miniBrowser($('view'), rt) : createBrowserPreview();
+  const hmr = runtimeMode === 'browser' && typeof rt.createHMR === 'function' ? rt.createHMR({ debounceMs: 160 }) : undefined;
+  let previewHMRDisconnect;
+  const offHmr = hmr?.subscribe(change => {
+    const paths = change.changes.map(item => item.type + ' ' + item.path).join(', ');
+    log.add('hmr', change.kind === 'reload' ? 'warn' : 'log', change.kind + ': ' + paths + ' · affected ' + change.affectedModules.length + ' module(s)');
+    if (change.kind === 'reload') mini?.reload?.();
+  });
+  const previewFrame = mini?.frame;
+  if (hmr && previewFrame && previewOrigin) {
+    previewFrame.addEventListener('load', () => {
+      previewHMRDisconnect?.();
+      const channel = new MessageChannel();
+      previewHMRDisconnect = hmr.connect(channel.port1);
+      previewFrame.contentWindow?.postMessage({ type: 'browser-runtime-hmr-connect', session: browserSession }, previewOrigin, [channel.port2]);
+    });
+  }
   let remoteSession;
   const onBrowserRuntimePreviewRequest = async event => {
     const data = event.data;
@@ -605,7 +622,31 @@ try {
       // Keep the host request deadline below the setup-frame (32s) and
       // Service Worker (35s) response deadlines.
       const result = await rt.request(data.port, data.path, method, 30_000);
-      response = { status: result.status, headers: result.headers, body: result.body };
+      let body = result.body;
+      const contentType = String(result.headers['content-type'] || '').toLowerCase();
+      if (method === 'GET' && contentType.includes('text/html')) {
+        const bridgeScript = '<script data-browser-runtime-hmr>(function(){' +
+          'const session=' + JSON.stringify(browserSession) + ';' +
+          'const parentOrigin=' + JSON.stringify(location.origin) + ';' +
+          'addEventListener("message",function(event){const data=event.data;const port=event.ports&&event.ports[0];' +
+          'if(event.source!==parent||event.origin!==parentOrigin||data?.type!=="browser-runtime-hmr-connect"||data.session!==session||!port){port?.close();return;}' +
+          'port.onmessage=function(messageEvent){const update=messageEvent.data;' +
+          'if(update?.protocol!=="browser-runtime/hmr"||update.version!==1)return;' +
+          'if(update.kind==="reload"){return;}if(update.kind!=="update")return;' +
+          'if(String(update.reason||"").startsWith("adapter:"))return;if(update.reason!=="built-in-css-hmr"){location.reload();return;}' +
+          'const paths=(update.changes||[]).filter(change=>change.type!=="deleted"&&typeof change.path==="string"&&change.path.toLowerCase().endsWith(".css")).map(change=>change.path.replace(/^\\/+/, ""));' +
+          'if(!paths.length){location.reload();return;}let matched=0;' +
+          'document.querySelectorAll("link[rel~=stylesheet][href]").forEach(link=>{const url=new URL(link.href,location.href);const path=url.pathname.replace(/^\\/+/, "");' +
+          'if(!paths.some(file=>path===file||path.endsWith("/"+file)))return;' +
+          'const replacement=link.cloneNode();url.searchParams.set("browser-runtime-hmr",String(update.sequence));replacement.href=url.href;' +
+          'replacement.onload=()=>link.remove();replacement.onerror=()=>location.reload();link.after(replacement);matched++;});' +
+          'if(!matched)location.reload();};port.start?.();port.postMessage({protocol:"browser-runtime/hmr",version:1,type:"ready"});});})();</script>';
+        const headEnd = body.toLowerCase().indexOf('</head>');
+        body = headEnd >= 0 ? body.slice(0, headEnd) + bridgeScript + body.slice(headEnd) : body + bridgeScript;
+      }
+      const headers = { ...result.headers };
+      if (body !== result.body) { delete headers['content-length']; delete headers['content-encoding']; }
+      response = { status: result.status, headers, body };
     } catch (error) {
       response = { status: 502, headers: { 'content-type': 'text/plain; charset=utf-8' }, body: error instanceof Error ? error.message : String(error) };
     }
@@ -778,7 +819,7 @@ try {
     } else if (runMode === 'language' || runMode === 'browser-process') { job?.kill(); job = undefined; runMode = 'shell'; shellRunPending = false; $('run').disabled = false; $('stop').disabled = true; $('status').textContent = 'Stopped'; $('status').classList.remove('ready'); }
     else { npmController?.abort(); npmController = undefined; apiController?.abort(); apiController = undefined; apiServer?.dispose(); apiServer = undefined; shell.send('\x03'); }
   };
-  addEventListener('pagehide', () => { removeEventListener('message', onNomaApiMessage); removeEventListener('message', onBrowserRuntimePreviewRequest); uploadAbort.abort(); browserSetupFrame?.remove(); remoteSession?.close(); pythonController?.abort(); apiController?.abort(); apiServer?.dispose(); npmController?.abort(); server?.dispose(); runtime?.dispose(); shell.send('\x03'); });
+  addEventListener('pagehide', () => { previewHMRDisconnect?.(); offHmr?.(); hmr?.close(); removeEventListener('message', onNomaApiMessage); removeEventListener('message', onBrowserRuntimePreviewRequest); uploadAbort.abort(); browserSetupFrame?.remove(); remoteSession?.close(); pythonController?.abort(); apiController?.abort(); apiServer?.dispose(); npmController?.abort(); server?.dispose(); runtime?.dispose(); shell.send('\x03'); });
   const workspace = $('workspace');
   const panePrefs = (() => { try { return JSON.parse(localStorage.getItem('runtime-ide-pane-sizes') || '{}'); } catch { return {}; } })();
   if (Number.isFinite(panePrefs.sidebar)) document.documentElement.style.setProperty('--sidebar-width', `${Math.max(180, Math.min(420, panePrefs.sidebar))}px`);

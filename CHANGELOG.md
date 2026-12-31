@@ -2,6 +2,15 @@
 
 Notable user-facing changes are recorded here. Detailed engineering notes live in `docs/`.
 
+## 0.5.8 — Unreleased
+
+- Added a configuration resolver for SYNAPSE `.synapse/project.yml` and native Browser Runtime YAML/JSON configuration.
+- Added normalized, provenance-aware execution plans covering commands, runtime, preview, production, deployment, environment references and verification.
+- Added a framework-neutral HMR coordinator with debounced workspace watching, reverse dependency tracking, versioned MessagePort transport and a safe reload fallback.
+- Added built-in linked-stylesheet HMR and connected the first-party isolated IDE preview to the HMR bridge.
+- Audited the SDK compiler path and added a regression for boolean properties in TypeScript object literals; the SDK uses Sucrase AST transforms rather than the regex-based transformer found in a separate preview path.
+- Added focused configuration and HMR regression tests. Full release validation remains pending.
+
 ## 0.5.7 — 2026-12-27
 
 - Moved browser runtime feature assets, IDE editor assets, and remote-browser Node dependencies from development-only dependencies into npm optional dependencies. A normal install now includes them; `--omit=optional` deliberately installs the lightweight core only.

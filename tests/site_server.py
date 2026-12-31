@@ -322,6 +322,9 @@ class SiteServerTests(unittest.TestCase):
         self.assertIn("headers.set('cross-origin-embedder-policy', 'credentialless')", preview_worker)
         self.assertIn("headers.set('cross-origin-resource-policy', 'cross-origin')", preview_worker)
         self.assertNotIn('event.ports?.[0]', ide_main)
+        self.assertIn("if (change.kind === 'reload') mini?.reload?.();", ide_main)
+        self.assertIn('if(update.kind===\"reload\"){return;}', ide_main)
+        self.assertIn('built-in-css-hmr', ide_main)
 
     def test_devtools_eval_locator_targets_the_exact_eval_row(self):
         harness = (ROOT / 'tests' / 'devtools.py').read_text(encoding='utf-8')

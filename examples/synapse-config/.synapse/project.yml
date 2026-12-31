@@ -1,0 +1,67 @@
+schema: synapse/v1
+
+project:
+  name: configured-browser-runtime-example
+  framework: auto
+  language: auto
+
+runtime:
+  provider: auto
+  environment: node
+  version: "22"
+  packageManager: auto
+  capabilities:
+    - browser-preview
+    - persistent-filesystem
+
+commands:
+  install: npm ci
+  dev: npm run dev
+  build: npm run build
+  start: npm run start
+  test: npm test
+
+preview:
+  mode: development
+  host: 0.0.0.0
+  port: 4173
+  route: /
+  healthcheck:
+    path: /
+    timeout: 120000
+
+production:
+  mode: build-and-start
+  build: npm run build
+  start: npm run start
+  output: dist
+
+deployment:
+  enabled: false
+  provider: render
+  target: web-service
+  build:
+    command: npm run build
+    output: dist
+  start:
+    command: npm run start
+  healthcheck:
+    path: /
+    timeout: 60000
+  scaling:
+    minInstances: 1
+    maxInstances: 3
+
+environment:
+  required:
+    - DATABASE_URL
+  secrets:
+    DATABASE_URL: secret://project/database-url
+
+verification:
+  build: true
+  startup: true
+  browserMount: true
+  consoleErrors: true
+  routes:
+    - /

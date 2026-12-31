@@ -208,6 +208,15 @@ test('real npm install, npm start, server request', async () => {
   assert.equal((await r.request(3000, '/x')).body, '/x 1000');
   p.kill(); assert.equal((await p.wait()).status, 'cancelled');
 });
+test('TypeScript object literals retain boolean property values during transpilation', async () => {
+  const r = await make();
+  r.fs.writeFile('/workspace/meta.ts', 'const route: { meta: { public: boolean; requiresAuth: boolean } } = { meta: { public: true, requiresAuth: false } }; console.log(route.meta.public, route.meta.requiresAuth);');
+  const result = await r.exec('node', ['meta.ts']).wait();
+  assert.equal(result.status, 'completed', result.stderr);
+  assert.equal(result.stdout, 'true false\n');
+  await r.dispose();
+});
+
 test('TypeScript, ES modules and compile errors', async () => {
   const r = await make();
   r.fs.writeFile('/workspace/m.ts', 'export const d = (n: number): number => n * 2');

@@ -2,6 +2,8 @@ import { VirtualFS, Snapshot } from './vfs.js';
 import { ExecutionEngine, WorkerJsEngine } from './engine.js';
 import { install } from './npm.js';
 import { compile } from './transform.js';
+import { HMRManager, HMROptions } from './hmr.js';
+import { resolveRuntimeConfig, RuntimeConfigOptions, ResolvedRuntimeConfig } from './runtime-config.js';
 import { templates } from './templates.js';
 export * from './templates.js';
 export * from './vivari.js';
@@ -15,6 +17,8 @@ export * from './devtools.js';
 export * from './npm.js';
 export * from './vfs.js';
 export * from './engine.js';
+export * from './hmr.js';
+export * from './runtime-config.js';
 
 export type Status = 'running' | 'completed' | 'failed' | 'cancelled' | 'timeout';
 export interface Diagnostic { code: 'unsupported-capability' | 'runtime-error' | 'timeout' | 'resource-limit' | 'workspace-conflict'; message: string }
@@ -116,6 +120,7 @@ export class BrowserRuntime implements DevRuntime, WorkspaceFilesystem {
   private fsRevision = 0;
   private offFsWatch: () => void;
   private engine: ExecutionEngine;
+  private hmrManagers = new Set<HMRManager>();
   private constructor(private o: Options) {
     this.engine = o.engine ?? new WorkerJsEngine();
     this.workspaceId = o.workspaceId ?? (globalThis.crypto?.randomUUID?.() ?? `workspace-${Date.now()}-${Math.random().toString(36).slice(2)}`);
@@ -137,7 +142,23 @@ export class BrowserRuntime implements DevRuntime, WorkspaceFilesystem {
     if (o.workspaceId !== undefined && (!o.workspaceId.trim() || o.workspaceId.length > 256)) throw new RangeError('workspaceId must contain 1–256 non-whitespace characters');
     return new BrowserRuntime(o);
   }
-  get capabilities() { return [...new Set([...this.engine.capabilities, 'worker-js', 'virtual-filesystem', 'npm-client-pure-js', 'http-preview', 'workspace-snapshots'])]; }
+  get capabilities() { return [...new Set([...this.engine.capabilities, 'worker-js', 'virtual-filesystem', 'npm-client-pure-js', 'http-preview', 'workspace-snapshots', 'runtime-config', 'hmr-coordinator'])]; }
+  /** Resolve .synapse/project.yml or browser-runtime.config.* without executing configuration code. */
+  resolveConfig(options: RuntimeConfigOptions = {}): Promise<ResolvedRuntimeConfig> {
+    this.assertActive();
+    return resolveRuntimeConfig({ list: () => this.list(), readText: path => this.readText(path) }, options);
+  }
+  /** Watch project mutations and publish versioned HMR updates; closes automatically with the runtime. */
+  createHMR(options: HMROptions = {}): HMRManager {
+    this.assertActive();
+    const manager = new HMRManager({
+      list: () => this.list(),
+      readText: path => this.readText(path),
+      watch: listener => this.fs.watch(path => { if (!this.guest) listener(path); }),
+    }, options);
+    this.hmrManagers.add(manager);
+    return manager;
+  }
   private assertActive() { if (this.disposed) throw new Error('runtime disposed'); }
   private timeout(requested: number | undefined, fallback: number) {
     const configuredMax = this.o.maxExecutionTimeoutMs;
@@ -511,6 +532,8 @@ export class BrowserRuntime implements DevRuntime, WorkspaceFilesystem {
     if (this.disposed) return;
     this.disposed = true;
     this.offFsWatch();
+    for (const manager of this.hmrManagers) manager.close();
+    this.hmrManagers.clear();
     for (const [id, pending] of this.pending) { clearTimeout(pending.timer); pending.reject(new Error('runtime disposed')); this.pending.delete(id); }
     for (const p of [...this.live]) p.kill('cancelled');
     for (const cancel of [...this.portWaiters]) cancel();
