@@ -311,7 +311,7 @@ class SiteServerTests(unittest.TestCase):
 
     def test_devtools_ide_fixture_explicitly_selects_legacy_vivari_starter(self):
         source = (ROOT / 'tests' / 'devtools.py').read_text(encoding='utf-8')
-        self.assertIn("/ide/?runtime=vivari", source)
+        self.assertIn("/ide/?t=vanilla&runtime=vivari", source)
         self.assertIn("get_by_text('Count 0')", source)
 
     def test_ide_browser_runtime_preview_uses_request_id_relay_and_corp(self):
