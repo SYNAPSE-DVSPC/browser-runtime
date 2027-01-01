@@ -93,7 +93,7 @@ test('Vivari preview buffers startup diagnostics until the authenticated handsha
   });
   assert.equal(state.consoleCalls, 1);
   assert.equal(state.errorEvents, 1);
-  assert.equal(state.pending, 2);
+  assert.equal(state.pending, 3);
   assert.equal(state.posted, 0);
   assert.equal(messages.length, 0, 'startup diagnostics must not post before authentication');
 
@@ -109,20 +109,21 @@ test('Vivari preview buffers startup diagnostics until the authenticated handsha
     data: handshake,
   });
   assert.equal(state.connected, false, 'a different source window cannot authenticate the channel');
-  assert.equal(state.pending, 2);
+  assert.equal(state.pending, 3);
   assert.equal(messages.length, 0);
 
   const parentOrigin = 'http://127.0.0.1:8080';
   listeners.get('message')?.({ source: parent, origin: parentOrigin, data: handshake });
   assert.equal(state.connected, true);
   assert.equal(state.pending, 0);
-  assert.equal(state.posted, 3, 'two queued diagnostics and one connection event must be delivered');
+  assert.equal(state.posted, 4, 'three queued diagnostics and one connection event must be delivered');
 
   const delivered = messages.map(({ data, origin }) => {
     assert.equal(origin, parentOrigin, 'diagnostics must target only the authenticated parent origin');
     assert.equal(data.session, session, 'queued events must be bound to the authenticated session');
     return data;
   });
+  assert.ok(delivered.some(event => event.message === 'Browser diagnostics installed' && event.category === 'lifecycle'));
   assert.ok(delivered.some(event => event.message === 'startup from app' && event.level === 'log'));
   assert.ok(delivered.some(event => event.message === 'startup app error' && event.level === 'error'));
   assert.ok(delivered.some(event => event.message === 'Vivari preview diagnostic channel connected'));
