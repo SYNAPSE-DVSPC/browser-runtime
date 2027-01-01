@@ -106,13 +106,66 @@ export function watchPreview(log: DevLog, host: HTMLElement, options: { origin?:
 
 export function devPanel(host: HTMLElement, log: DevLog, evaluate?: (code: string) => Promise<unknown>) {
   host.innerHTML = '<div class="dt-bar" style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;padding:8px;border-bottom:1px solid #2a3c31"><strong class="dt-count" style="margin-right:auto;color:#c9d7ce;font-size:10px">Diagnostics</strong><button data-f="">All</button><button data-f="error">Errors</button><button data-f="warn">Warnings</button><button data-f="clear">Clear</button></div><div class="dt-meta" style="padding:4px 9px;color:#93a69a;font-size:9px"></div><input class="dt-search" placeholder="Filter diagnostics…" aria-label="Filter diagnostics"><div class="dt-list" style="flex:1;min-height:0;overflow:auto;white-space:pre-wrap;font:11px/1.5 ui-monospace,monospace;padding:4px 8px"></div>' + (evaluate ? '<input class="dt-eval" placeholder="Evaluate JavaScript in the page">' : '');
-  const list=host.querySelector<HTMLElement>('.dt-list')!, meta=host.querySelector<HTMLElement>('.dt-meta')!, count=host.querySelector<HTMLElement>('.dt-count')!, searchInput=host.querySelector<HTMLInputElement>('.dt-search')!;
-  let filter='',search='';
-  const draw=()=>{const state=log.stats,rows=log.query({limit:500,...(filter?{level:filter}:{})}).filter(e=>!search||(e.text+' '+(e.url||'')+' '+(e.stack||'')).toLowerCase().includes(search));count.textContent='Diagnostics · '+state.totalRetained+' retained';meta.textContent=(state.dropped?state.dropped+' earlier entries evicted from this bounded session journal. ':'')+(state.oldestSeq?'Sequence '+state.oldestSeq+'–'+state.latestSeq:'No diagnostic events yet.');list.replaceChildren(...rows.map(e=>{const row=document.createElement('details');row.open=e.level==='error';const summary=document.createElement('summary');const where=e.url?' · '+e.url+(e.line?':'+e.line+(e.column?':'+e.column:''):''):'';summary.textContent='['+new Date(e.at).toLocaleTimeString()+'] '+e.level.toUpperCase()+' · '+e.source+where+' · '+e.text;summary.style.color=e.level==='error'?'#ff7b72':e.level==='warn'?'#e3b341':'#bac9be';row.append(summary);if(e.stack||e.details!==undefined){const d=document.createElement('pre');d.style.cssText='margin:5px 0 10px 18px;white-space:pre-wrap;overflow-wrap:anywhere;color:#98aa9d;font-size:10px';let details='';try{details=e.details===undefined?'':JSON.stringify(e.details,null,2)}catch{details='[details unavailable]'}d.textContent=[e.stack,details].filter(Boolean).join('\n\n');row.append(d)}return row}));list.scrollTop=list.scrollHeight};
-  host.querySelectorAll<HTMLButtonElement>('[data-f]').forEach(b=>b.onclick=()=>{if(b.dataset.f==='clear'){log.clear();return}filter=b.dataset.f!;draw()});
-  searchInput.oninput=()=>{search=searchInput.value.toLowerCase().slice(0,200);draw()};
-  const input=host.querySelector<HTMLInputElement>('.dt-eval');if(input)input.onkeydown=async e=>{if(e.key!=='Enter')return;const code=input.value;input.value='';try{log.add('eval','log','> '+code+'\n'+JSON.stringify(await evaluate!(code)))}catch(error){log.add('eval','error',String(error))}};
-  draw();return log.subscribe(draw);
+  const list = host.querySelector<HTMLElement>('.dt-list')!;
+  const meta = host.querySelector<HTMLElement>('.dt-meta')!;
+  const count = host.querySelector<HTMLElement>('.dt-count')!;
+  const searchInput = host.querySelector<HTMLInputElement>('.dt-search')!;
+  let filter = '', search = '';
+  const draw = () => {
+    const state = log.stats;
+    const rows = log.query({ limit: 500, ...(filter ? { level: filter } : {}) })
+      .filter(entry => !search || (entry.text + ' ' + (entry.url || '') + ' ' + (entry.stack || '')).toLowerCase().includes(search));
+    count.textContent = 'Diagnostics · ' + state.totalRetained + ' retained';
+    meta.textContent = (state.dropped ? state.dropped + ' earlier entries evicted from this bounded session journal. ' : '') +
+      (state.oldestSeq ? 'Sequence ' + state.oldestSeq + '–' + state.latestSeq : 'No diagnostic events yet.');
+    list.replaceChildren(...rows.map(entry => {
+      // Keep the stable .dt-list > div row contract used by the IDE/Playwright
+      // integration while presenting expandable source details within each row.
+      const row = document.createElement('div');
+      row.className = 'dt-entry';
+      row.dataset.level = entry.level;
+      row.dataset.source = entry.source;
+      const where = entry.url ? ' · ' + entry.url + (entry.line ? ':' + entry.line + (entry.column ? ':' + entry.column : '') : '') : '';
+      const summary = document.createElement('div');
+      summary.className = 'dt-entry-summary';
+      summary.textContent = entry.source === 'eval'
+        ? '[eval] ' + entry.text
+        : '[' + new Date(entry.at).toLocaleTimeString() + '] ' + entry.level.toUpperCase() + ' · ' + entry.source + where + ' · ' + entry.text;
+      summary.style.color = entry.level === 'error' ? '#ff7b72' : entry.level === 'warn' ? '#e3b341' : entry.level === 'info' ? '#8db6db' : '#bac9be';
+      row.append(summary);
+      if (entry.stack || entry.details !== undefined) {
+        const detail = document.createElement('details');
+        const toggle = document.createElement('summary');
+        toggle.textContent = entry.stack ? 'Stack trace and details' : 'Details';
+        const body = document.createElement('pre');
+        body.style.cssText = 'margin:5px 0 10px 18px;white-space:pre-wrap;overflow-wrap:anywhere;color:#98aa9d;font-size:10px';
+        let details = '';
+        try { details = entry.details === undefined ? '' : JSON.stringify(entry.details, null, 2); }
+        catch { details = '[details unavailable]'; }
+        body.textContent = [entry.stack, details].filter(Boolean).join('\n\n');
+        detail.append(toggle, body);
+        row.append(detail);
+      }
+      return row;
+    }));
+    list.scrollTop = list.scrollHeight;
+  };
+  host.querySelectorAll<HTMLButtonElement>('[data-f]').forEach(button => button.onclick = () => {
+    if (button.dataset.f === 'clear') { log.clear(); return; }
+    filter = button.dataset.f!;
+    draw();
+  });
+  searchInput.oninput = () => { search = searchInput.value.toLowerCase().slice(0, 200); draw(); };
+  const input = host.querySelector<HTMLInputElement>('.dt-eval');
+  if (input) input.onkeydown = async event => {
+    if (event.key !== 'Enter') return;
+    const code = input.value;
+    input.value = '';
+    try { log.add('eval', 'log', '> ' + code + '\n' + JSON.stringify(await evaluate!(code))); }
+    catch (error) { log.add('eval', 'error', String(error)); }
+  };
+  draw();
+  return log.subscribe(draw);
 }
 
 export type ToolScalarType = 'string' | 'number' | 'integer' | 'boolean' | 'array' | 'object' | 'files';
