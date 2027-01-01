@@ -14,7 +14,7 @@ if (source.includes(marker)) {
 const bootstrap = String.raw`<script data-browser-runtime-diagnostics-v1>(function(){
   try {
     if (window.__browserRuntimeDiagnostics) return;
-    var diagnosticState = { source: 'preview', initialized: false, connected: false, posted: 0, bootstrapError: null };
+    var diagnosticState = { source: 'preview', initialized: false, connected: false, posted: 0, consoleCalls: 0, errorEvents: 0, wrappedConsole: [], bootstrapError: null };
     Object.defineProperty(window, '__browserRuntimeDiagnostics', { value: diagnosticState });
     var targetOrigin = '', session = '', sequence = 0;
     function redact(value) {
@@ -85,6 +85,7 @@ const bootstrap = String.raw`<script data-browser-runtime-diagnostics-v1>(functi
       if (typeof native !== 'function') return;
       try {
         console[method] = function() {
+          diagnosticState.consoleCalls++;
           var args = Array.prototype.slice.call(arguments);
           try { Reflect.apply(native, console, args); } catch (_) {}
           if (method === 'assert' && args[0]) return;
@@ -99,9 +100,11 @@ const bootstrap = String.raw`<script data-browser-runtime-diagnostics-v1>(functi
             try { return JSON.stringify(describe(value)); } catch (_) { return '[unprintable]'; }
           }).join(' '), { details: details, stack: error && error.stack ? redact(error.stack).slice(0, 8000) : undefined });
         };
+        diagnosticState.wrappedConsole.push(method);
       } catch (_) { /* read-only console method */ }
     });
     addEventListener('error', function(event) {
+      diagnosticState.errorEvents++;
       var target = event.target;
       if (target && target !== window) {
         var url = target.src || target.href || '';
