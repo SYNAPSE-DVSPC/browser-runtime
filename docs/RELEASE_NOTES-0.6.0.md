@@ -32,7 +32,7 @@ Playwright remains separate for automated browser verification. Mandatory releas
 
 - `npm run build`: passed.
 - `npm run typecheck`: passed.
-- `npm test`: passed — 76/76 main runtime and diagnostics tests, 11/11 regression tests, and 3/3 npm-runner tests (90 total).
+- `npm test`: passed — 77/77 main runtime and diagnostics tests, 11/11 regression tests, and 3/3 npm-runner tests (91 total).
 - `npm run verify:pack`: passed — 362,028-byte tarball, 76 files, clean Node and TypeScript consumer checks.
 - `npm audit --audit-level=moderate`: passed — zero vulnerabilities.
 - `npm run check:release`: passed for `@gc_synapse/browser-runtime@0.6.0`.
