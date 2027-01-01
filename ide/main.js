@@ -1,4 +1,4 @@
-import { BrowserRuntime, VivariRuntime, LanguageRuntime, languages, projects, templates, detectProject, miniBrowser, remoteBrowser, PythonServer, previewPython, pythonServers, DevLog, devPanel, watchPreview, agentTools, previewHook } from '../dist/browser.js';
+import { BrowserRuntime, VivariRuntime, LanguageRuntime, languages, projects, templates, detectProject, miniBrowser, remoteBrowser, PythonServer, previewPython, pythonServers, DevLog, devPanel, watchPreview, agentTools, previewHook, previewDiagnosticsScript } from '../dist/browser.js';
 
 const $ = id => document.getElementById(id);
 const starter = {
@@ -51,6 +51,7 @@ try {
   } catch (error) { previewError = error instanceof Error ? error.message : String(error); }
 
   let browserSetupFrame, browserSession = '', bootedVivari, rt;
+  const log = new DevLog({ maxEntries: 10_000 });
   if (runtimeMode === 'browser') {
     // Create the editable workspace first. The preview Service Worker is an
     // optional capability and must never prevent the IDE/runtime from booting.
@@ -104,7 +105,7 @@ try {
     try { [bootedVivari] = await Promise.all([vivariBoot, previewBridgeReady]); }
     catch (error) { cancelPreviewBridgeWait(); void vivariBoot.then(vm => vm.teardown()).catch(() => {}); throw error; }
     cancelPreviewBridgeWait();
-    rt = window.rt = new VivariRuntime(bootedVivari, '/apps/' + name);
+    rt = window.rt = new VivariRuntime(bootedVivari, '/apps/' + name, { onDiagnostic: event => log.add(event.source, event.level, event.message, Date.now(), { category: event.category, details: event.details }) });
     for (const [path, text] of Object.entries(project.files)) await rt.writeFile(path, text);
   }
 
@@ -235,9 +236,8 @@ try {
   const term = window.term = new Terminal({ convertEol: true, fontSize: 13, cursorBlink: true, theme: { background: '#0d1117' } });
   const fit = new FitAddon.FitAddon();
   term.loadAddon(fit); term.open($('terminal')); fit.fit();
-  const log = new DevLog();
   if (runtimeMode === 'browser' && !previewAvailable) log.add('preview', 'warn', `Browser Runtime is ready, but its preview bridge is unavailable: ${previewError || 'preview host did not connect'}`);
-  watchPreview(log, $('view'));
+  watchPreview(log, $('view'), { origin: previewOrigin || undefined, session: runtimeMode === 'browser' && browserSession ? browserSession : undefined });
   devPanel($('devpanel'), log);
   const showConsolePanel = panel => { $('terminal').hidden = panel !== 'terminal'; $('devpanel').hidden = panel !== 'diagnostics'; $('agent-panel').hidden = panel !== 'agent'; $('dev').classList.toggle('active', panel === 'diagnostics'); $('terminal-tab').classList.toggle('active', panel === 'terminal'); $('agent-tab').classList.toggle('active', panel === 'agent'); if (panel === 'terminal') fit.fit(); };
   $('dev').onclick = () => showConsolePanel('diagnostics');
@@ -377,7 +377,7 @@ try {
   const terminalOutput = d => {
     term.write(d);
     const line = d.replace(/\x1b\[[0-9;?]*[A-Za-z]/g, '').trim();
-    if (line) log.add('terminal', /\b(error|failed|ERR!)/i.test(line) ? 'error' : 'log', line);
+    if (line && runtimeMode !== 'vivari') log.add('terminal', /\b(error|failed|ERR!)/i.test(line) ? 'error' : 'log', line);
   };
   let shell;
   if (runtimeMode === 'vivari') {
@@ -624,7 +624,8 @@ try {
       const result = await rt.request(data.port, data.path, method, 30_000);
       let body = result.body;
       const contentType = String(result.headers['content-type'] || '').toLowerCase();
-      if (method === 'GET' && contentType.includes('text/html')) {
+      if (method === 'GET' && contentType.includes('text/html') && typeof body === 'string') {
+        const diagnosticScript = body.includes('data-browser-runtime-diagnostics-v1') ? '' : previewDiagnosticsScript({ session: browserSession, parentOrigin: location.origin, source: 'browser-preview' });
         const bridgeScript = '<script data-browser-runtime-hmr>(function(){' +
           'const session=' + JSON.stringify(browserSession) + ';' +
           'const parentOrigin=' + JSON.stringify(location.origin) + ';' +
@@ -642,7 +643,8 @@ try {
           'replacement.onload=()=>link.remove();replacement.onerror=()=>location.reload();link.after(replacement);matched++;});' +
           'if(!matched)location.reload();};port.start?.();port.postMessage({protocol:"browser-runtime/hmr",version:1,type:"ready"});});})();</script>';
         const headEnd = body.toLowerCase().indexOf('</head>');
-        body = headEnd >= 0 ? body.slice(0, headEnd) + bridgeScript + body.slice(headEnd) : body + bridgeScript;
+        const injected = diagnosticScript + bridgeScript;
+        body = headEnd >= 0 ? body.slice(0, headEnd) + injected + body.slice(headEnd) : injected + body;
       }
       const headers = { ...result.headers };
       if (body !== result.body) { delete headers['content-length']; delete headers['content-encoding']; }

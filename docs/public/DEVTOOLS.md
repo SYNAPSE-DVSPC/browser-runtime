@@ -11,12 +11,18 @@
 
 Your own app: `agentTools(vivariRuntime, new DevLog())` and `watchPreview(log, element)`.
 
-## Limits
-Preview console needs `previewHook` in the page (Vite starters have it). No preview network capture, breakpoints or profiler. Language and Python server output is not all captured.
+## Preview diagnostics
+
+Browser Runtime instruments its isolated HTML preview before application scripts run. Vivari's preview Service Worker injects the same diagnostic bootstrap into HTML responses, including imported projects; `scripts/setup-vivari.sh` applies the patch to the Vivari Service Worker produced by the pinned Vivari package. A starter `previewHook` is also available for hosts without a preview Service Worker.
+
+Captured browser signals include console debug/log/info/warn/error, uncaught exceptions, unhandled promise rejections, failed resources, CSP violations and fetch/XHR failures. Browser entries retain a timestamp, source/category, URL and line/column/stack where the browser exposes them. The Vivari adapter separately reports VM lifecycle, preview attach/detach, server-ready/port events, process start/exit status and bounded process output.
+
+Preview messages use an exact-origin parent handshake, the expected iframe source and a per-preview session ID. The protocol does not use wildcard `postMessage`, captures no request bodies or headers, and applies best-effort credential redaction. The DevLog is bounded and sequenced: use `diagnostic_feed` with `after` to read incrementally; the result reports its next cursor, retained range, evictions and truncation. The older `logs` tool remains supported.
+
+Strict Content Security Policy can block inline instrumentation. Cross-origin child frames and browser-internal diagnostics unavailable to page JavaScript are not covered. This is page-level observability, not an interactive debugger/profiler or a security sandbox. Browser automation remains a separate optional test/verification layer.
 
 ## Safety
-Logs and page content are untrusted input to an agent (prompt injection). `evaluate` runs any code in the page, and logged URLs may contain tokens.
-
+Logs and page content are untrusted input to an agent (prompt injection). `evaluate` runs code in the active page. Redaction is best-effort; applications must not print credentials or private customer data.
 
 ## Upload project files
 

@@ -1,8 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Worker, MessageChannel } from 'node:worker_threads';
+import { Script } from 'node:vm';
 import { createServer } from 'node:http';
-import { BrowserRuntime, WorkerJsEngine, VirtualFS, satisfies, toolset, DevLog, VivariRuntime, agentTools } from '../dist/index.js';
+import { BrowserRuntime, WorkerJsEngine, VirtualFS, satisfies, toolset, DevLog, VivariRuntime, agentTools, previewDiagnosticsScript } from '../dist/index.js';
 import { startBrowserServer } from '../server/browser-server.mjs';
 
 const factory = main => {
@@ -597,6 +598,67 @@ test('DevLog isolates failing subscribers and honors a zero result limit', () =>
   assert.doesNotThrow(() => log.add('test', 'log', 'still recorded'));
   assert.equal(log.query()[0].text, 'still recorded');
   assert.deepEqual(log.query({ limit: 0 }), []);
+});
+
+test('DevLog sequences entries, exposes cursor gaps and counts bounded-buffer eviction', () => {
+  const log = new DevLog({ maxEntries: 2 });
+  const first = log.add('preview', 'info', 'connected');
+  const second = log.add('preview', 'error', 'uncaught exception', 2, { category: 'exception', url: 'https://preview.example/app.js', line: 12, column: 4, stack: 'Error: boom' });
+  const third = log.add('vivari.process', 'error', 'build failed', 3, { category: 'process' });
+  assert.equal(first.seq, 1);
+  assert.equal(second.seq, 2);
+  assert.equal(third.seq, 3);
+  assert.deepEqual(log.query({ after: 2 }).map(entry => entry.seq), [3]);
+  assert.equal(log.read({ after: 0 }).truncated, true);
+  assert.equal(log.read({ after: 2 }).truncated, false);
+  assert.equal(log.read({ after: 2 }).entries[0].source, 'vivari.process');
+  assert.equal(log.stats.dropped, 1);
+  log.clear();
+  assert.equal(log.stats.dropped, 3);
+  assert.equal(log.read({ after: 3 }).truncated, false, 'a cursor at the cleared sequence has not missed anything');
+  assert.equal(log.read({ after: 0 }).truncated, true, 'a fresh reader must be told that cleared entries existed');
+  assert.equal(log.read({ after: 1 }).truncated, true, 'a stale cursor must detect cleared entries');
+  assert.equal(log.add('test', 'log', 'after clear').seq, 4, 'clearing a journal must not reset its sequence');
+});
+
+test('preview diagnostics bootstrap validates origin/session and parses without wildcard messaging', () => {
+  const html = previewDiagnosticsScript({ session: '123e4567-e89b-12d3-a456-426614174000', parentOrigin: 'https://workspace.example', source: 'browser-preview' });
+  const match = html.match(/^<script[^>]*>([\s\S]*)<\/script>$/);
+  assert.ok(match, 'bootstrap is a self-contained script tag');
+  assert.doesNotThrow(() => new Script(match[1]));
+  assert.match(match[1], /postMessage\(data,cfg\.parentOrigin\)/);
+  assert.doesNotMatch(match[1], /postMessage\([^;]*,\s*['"]\*['"]\s*\)/);
+  for (const signal of ['unhandledrejection', 'securitypolicyviolation', 'XMLHttpRequest', 'window.fetch', 'Resource failed to load']) assert.ok(match[1].includes(signal), `captures ${signal}`);
+  assert.throws(() => previewDiagnosticsScript({ session: 'not-a-session', parentOrigin: 'https://workspace.example' }), /session is invalid/);
+  assert.throws(() => previewDiagnosticsScript({ session: '123e4567-e89b-12d3-a456-426614174000', parentOrigin: 'https://workspace.example/path' }), /exact HTTP\(S\) origin/);
+  assert.throws(() => previewDiagnosticsScript({ session: '123e4567-e89b-12d3-a456-426614174000', parentOrigin: 'javascript:alert(1)' }), /exact HTTP\(S\) origin/);
+});
+
+test('Vivari adapter reports process lifecycle and merged VM output without changing process results', async () => {
+  const events = new Map(), diagnostics = [];
+  const vm = {
+    fs: { mkdir: async () => {}, readdir: async () => [] },
+    spawn: async (command, args) => {
+      assert.equal(command, 'npm'); assert.deepEqual(args, ['run', 'build']);
+      return {
+        output: new ReadableStream({ start(controller) { controller.enqueue('Build failed: missing module\n'); controller.close(); } }),
+        input: new WritableStream({ write() {} }),
+        exit: Promise.resolve(1), kill() {}, resize() {},
+      };
+    },
+    on: (name, listener) => { const group = events.get(name) ?? new Set(); group.add(listener); events.set(name, group); return () => group.delete(listener); },
+    previewUrl: () => 'https://preview.example/', attachPreview: () => () => {}, teardown() {},
+  };
+  const runtime = new VivariRuntime(vm, '/apps/test', { onDiagnostic: event => diagnostics.push(event) });
+  for (const listener of events.get('server-ready') ?? []) listener(4173);
+  const result = await runtime.exec('npm', ['run', 'build']).wait();
+  assert.equal(result.status, 'failed');
+  assert.equal(result.exitCode, 1);
+  assert.ok(diagnostics.some(event => event.category === 'runtime' && /adapter attached/.test(event.message)));
+  assert.ok(diagnostics.some(event => event.category === 'server' && event.details.port === 4173));
+  assert.ok(diagnostics.some(event => event.category === 'process' && event.message.includes('Build failed') && event.level === 'error'));
+  assert.ok(diagnostics.some(event => event.category === 'process' && event.message === 'Vivari process exited' && event.details.exitCode === 1 && event.details.status === 'failed'));
+  await runtime.dispose();
 });
 
 test('production remote browser requires authentication and the package-managed egress policy', async () => {

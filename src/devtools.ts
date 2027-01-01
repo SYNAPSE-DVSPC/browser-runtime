@@ -1,59 +1,118 @@
-export interface LogEntry { at: number; source: string; level: 'log' | 'warn' | 'error'; text: string }
+export interface LogEntry { seq: number; at: number; source: string; level: 'debug' | 'log' | 'info' | 'warn' | 'error'; text: string; category?: string; url?: string; line?: number; column?: number; stack?: string; details?: unknown; session?: string }
+export interface DiagnosticMetadata { category?: string; url?: string; line?: number; column?: number; stack?: string; details?: unknown; session?: string }
 
 /** Ring buffer of console output, errors, network and terminal lines. */
 export class DevLog {
   readonly entries: LogEntry[] = [];
   private subs = new Set<() => void>();
-  add(source: string, level: LogEntry['level'], text: string, at = Date.now()) {
-    this.entries.push({ at, source, level, text: text.slice(0, 4000) });
-    if (this.entries.length > 1000) this.entries.shift();
-    for (const f of [...this.subs]) { try { f(); } catch { /* log subscribers are observational */ } }
+  private sequence = 0;
+  private droppedEntries = 0;
+  readonly maxEntries: number;
+  constructor(options: { maxEntries?: number } = {}) {
+    this.maxEntries = Number.isSafeInteger(options.maxEntries) && (options.maxEntries ?? 0) > 0 ? Math.min(50_000, options.maxEntries!) : 5_000;
   }
-  clear() { this.entries.length = 0; for (const f of [...this.subs]) { try { f(); } catch { /* subscriber isolation */ } } }
+  add(source: string, level: LogEntry['level'], text: string, at = Date.now(), metadata: DiagnosticMetadata = {}) {
+    const entry: LogEntry = { seq: ++this.sequence, at, source: String(source || 'runtime').slice(0,80), level, text: String(text ?? '').slice(0,12_000), ...metadata };
+    this.entries.push(entry);
+    if (this.entries.length > this.maxEntries) { const removed=this.entries.length-this.maxEntries; this.entries.splice(0,removed); this.droppedEntries += removed; }
+    for (const f of [...this.subs]) { try { f(); } catch { /* observers cannot break logging */ } }
+    return entry;
+  }
+  clear() { this.droppedEntries += this.entries.length; this.entries.length = 0; for (const f of [...this.subs]) { try { f(); } catch { /* subscriber isolation */ } } }
   subscribe(f: () => void) { this.subs.add(f); return () => { this.subs.delete(f); }; }
-  query({ level, source, since = 0, limit = 100 }: { level?: string; source?: string; since?: number; limit?: number } = {}) {
-    const bounded = Math.max(0, Math.min(1000, Number.isFinite(limit) ? Math.trunc(limit) : 100));
-    const entries = this.entries.filter(e => (!level || e.level === level) && (!source || e.source === source) && e.at > since);
-    return bounded === 0 ? [] : entries.slice(-bounded);
+  query({ level, source, since = 0, after = 0, limit = 100 }: { level?: string; source?: string; since?: number; after?: number; limit?: number } = {}) {
+    const bounded = Math.max(0, Math.min(5_000, Number.isFinite(limit) ? Math.trunc(limit) : 100));
+    return bounded === 0 ? [] : this.entries.filter(e => (!level || e.level === level) && (!source || e.source === source) && e.at > since && e.seq > after).slice(-bounded);
   }
+  read(query: { level?: string; source?: string; since?: number; after?: number; limit?: number } = {}) {
+    const entries=this.query(query), after=Number.isSafeInteger(query.after) && (query.after ?? 0)>0 ? query.after! : 0, oldestSeq=this.entries[0]?.seq ?? null;
+    return { entries, nextAfter: entries.at(-1)?.seq ?? after, oldestSeq, latestSeq:this.sequence, totalRetained:this.entries.length, dropped:this.droppedEntries, truncated:after<this.sequence && (oldestSeq===null || after<oldestSeq-1) };
+  }
+  get stats() { return { oldestSeq:this.entries[0]?.seq ?? null, latestSeq:this.sequence, totalRetained:this.entries.length, dropped:this.droppedEntries }; }
 }
 
-/** Put in a preview page's HTML to forward its console and errors to the host. */
-export const previewHook = `<script>(() => {
-  const text = x => { try { return x instanceof Error ? x.stack : typeof x === 'object' ? JSON.stringify(x) : String(x); } catch { return '[unprintable]'; } };
-  const send = (level, a) => parent.postMessage({ rtLog: level, text: a.map(text).join(' ') }, '*');
-  for (const k of ['log', 'info', 'warn', 'error']) { const o = console[k]; console[k] = (...a) => { o(...a); send(k, a); }; }
-  addEventListener('error', e => send('error', [e.message, e.filename + ':' + e.lineno]));
-  addEventListener('unhandledrejection', e => send('error', ['unhandled rejection', e.reason]));
-})();</script>`;
+export interface PreviewDiagnosticsOptions { session: string; parentOrigin: string; source?: string }
 
-export function watchPreview(log: DevLog, host: HTMLElement) {
-  const on = (e: MessageEvent) => {
-    if (!e.data?.rtLog || !Array.from(host.querySelectorAll('iframe')).some(f => f.contentWindow === e.source)) return;
-    log.add('preview', e.data.rtLog === 'error' || e.data.rtLog === 'warn' ? e.data.rtLog : 'log', String(e.data.text));
+/** Generate an origin- and session-bound browser diagnostics bootstrap. */
+export function previewDiagnosticsScript(options: PreviewDiagnosticsOptions): string {
+  const session = String(options.session || '');
+  if (!/^[a-f0-9-]{16,64}$/i.test(session)) throw new Error('preview diagnostic session is invalid');
+  let parentOrigin: string;
+  try {
+    const parsed = new URL(options.parentOrigin);
+    if (!['http:', 'https:'].includes(parsed.protocol) || parsed.origin !== options.parentOrigin || parsed.username || parsed.password) throw new Error();
+    parentOrigin = parsed.origin;
+  } catch { throw new Error('preview diagnostic parentOrigin must be an exact HTTP(S) origin'); }
+  const config = JSON.stringify({ session, parentOrigin, source: String(options.source || 'preview').replace(/[^a-z0-9._-]/gi, '').slice(0, 40) || 'preview' });
+  const code = [
+    '(() => {',
+    'const cfg=' + config + '; if(window.__browserRuntimeDiagnostics?.session===cfg.session)return;',
+    'const state={session:cfg.session,sequence:0};Object.defineProperty(window,"__browserRuntimeDiagnostics",{value:state});',
+    'const redact=v=>String(v??"").replace(/\\b((?:api[_-]?key|access[_-]?token|refresh[_-]?token|token|password|passwd|secret|client[_-]?secret|authorization)\\s*[:=]\\s*)[^\\s,;]+/gi,"$1[redacted]").replace(/\\bBearer\\s+[A-Za-z0-9._~+\\/-]+=*/gi,"Bearer [redacted]");',
+    'const safeUrl=v=>{try{const u=new URL(String(v||location.href),location.href);u.username="";u.password="";for(const k of [...u.searchParams.keys()])if(/token|secret|password|auth|key|code|session/i.test(k))u.searchParams.set(k,"[redacted]");return u.href.slice(0,2048)}catch{return redact(v).slice(0,2048)}};',
+    'const describe=(v,d=0)=>{if(v instanceof Error)return{name:v.name,message:redact(v.message).slice(0,2000),stack:redact(v.stack||"").slice(0,8000)};if(typeof v==="string")return redact(v).slice(0,3000);if(v===null||["number","boolean"].includes(typeof v))return v;if(typeof v==="undefined")return"[undefined]";if(d>=3)return"[depth limit]";if(Array.isArray(v))return v.slice(0,20).map(x=>describe(x,d+1));if(typeof v==="object"){const o={};for(const k of Object.keys(v).slice(0,30)){if(/authorization|cookie|password|secret|token|credential/i.test(k)){o[k]="[redacted]";continue}const p=Object.getOwnPropertyDescriptor(v,k);if(p&&"value"in p)o[k]=describe(p.value,d+1)}return o}return redact(v).slice(0,1000)};',
+    'const send=(level,category,message,extra={})=>{try{const data={type:"browser-runtime-diagnostic",version:1,session:cfg.session,id:"br-"+(++state.sequence),at:Date.now(),level,category,source:cfg.source,message:redact(message).slice(0,4000),url:safeUrl(location.href),...extra};if(JSON.stringify(data).length>14000){data.stack=typeof data.stack==="string"?data.stack.slice(0,4000):undefined;data.details="[details omitted]";data.message=data.message.slice(0,2000)}parent.postMessage(data,cfg.parentOrigin)}catch{}};',
+    'for(const method of ["debug","log","info","warn","error","trace","assert","table"]){const native=console[method];if(typeof native!=="function")continue;try{console[method]=function(...args){try{Reflect.apply(native,console,args)}catch{}if(method==="assert"&&args[0])return;const values=method==="assert"?args.slice(1):args;const level=method==="error"||method==="assert"?"error":method==="warn"?"warn":method==="debug"?"debug":method==="info"?"info":"log";const details=values.slice(0,12).map(describe);const error=values.find(v=>v instanceof Error);send(level,"console",values.map(v=>typeof v==="string"?redact(v):v instanceof Error?redact(v.stack||v.message):JSON.stringify(describe(v))).join(" "),{...(error?.stack?{stack:redact(error.stack).slice(0,8000)}:{}),details})}}catch{}}',
+    'addEventListener("error",e=>{const t=e.target;if(t&&t!==window){const url=t.src||t.href||"";send("error","resource","Resource failed to load"+(url?": "+safeUrl(url):""),{url:safeUrl(url||location.href),details:{tag:t.tagName||"unknown"}});return}send("error","exception",e.message||e.error?.message||"Uncaught browser exception",{url:safeUrl(e.filename||location.href),...(Number.isSafeInteger(e.lineno)&&e.lineno>0?{line:e.lineno}:{}),...(Number.isSafeInteger(e.colno)&&e.colno>0?{column:e.colno}:{}),...(e.error?.stack?{stack:redact(e.error.stack).slice(0,8000)}:{})})},true);',
+    'addEventListener("unhandledrejection",e=>{const r=describe(e.reason);send("error","unhandled-rejection",typeof r==="string"?r:JSON.stringify(r),{...(r&&typeof r==="object"&&r.stack?{stack:r.stack}:{}),details:r})});',
+    'addEventListener("securitypolicyviolation",e=>send("warn","csp","Content Security Policy blocked "+(e.violatedDirective||"a resource"),{url:safeUrl(e.blockedURI||location.href),details:{directive:e.violatedDirective,disposition:e.disposition,sourceFile:safeUrl(e.sourceFile||location.href),line:e.lineNumber}}));',
+    'const nf=window.fetch;if(typeof nf==="function")window.fetch=function(input,init){const url=typeof input==="string"||input instanceof URL?String(input):input?.url||"";const method=String(init?.method||input?.method||"GET").toUpperCase();return Reflect.apply(nf,this,arguments).then(r=>{if(r.status>=400)send(r.status>=500?"error":"warn","network",method+" "+safeUrl(url)+" returned HTTP "+r.status,{url:safeUrl(url),details:{method,status:r.status}});return r},e=>{send("error","network",method+" "+safeUrl(url)+" failed: "+(e?.message||e),{url:safeUrl(url),details:{method}});throw e})};',
+    'const xm=new WeakMap(),xo=XMLHttpRequest.prototype.open,xs=XMLHttpRequest.prototype.send;XMLHttpRequest.prototype.open=function(m,u,...a){xm.set(this,{method:String(m||"GET").toUpperCase(),url:safeUrl(u)});return Reflect.apply(xo,this,[m,u,...a])};XMLHttpRequest.prototype.send=function(...a){const x=this,m=xm.get(x)||{method:"GET",url:location.href};x.addEventListener("loadend",()=>{if(x.status>=400)send(x.status>=500?"error":"warn","network",m.method+" "+m.url+" returned HTTP "+x.status,{url:m.url,details:{method:m.method,status:x.status}})},{once:true});x.addEventListener("error",()=>send("error","network",m.method+" "+m.url+" failed at network layer",{url:m.url,details:{method:m.method}}),{once:true});return Reflect.apply(xs,this,a)};',
+    'send("info","lifecycle","Browser diagnostic instrumentation installed");',
+    '})();',
+  ].join('\n');
+  return '<script data-browser-runtime-diagnostics-v1>' + code + '</script>';
+}
+
+/** Starter pages wait for an authenticated parent-origin/session handshake. */
+export const previewHook = '<script data-browser-runtime-diagnostics>(function(){try{if(window.__browserRuntimeDiagnostics)return;Object.defineProperty(window,"__browserRuntimeDiagnostics",{value:{source:"preview-hook"}});var targetOrigin="",session="",seq=0;function send(level,category,message,extra){if(!targetOrigin||!session)return;try{parent.postMessage({type:"browser-runtime-diagnostic",version:1,session:session,id:"br-"+(++seq),at:Date.now(),level:level,category:category,source:"preview",message:String(message).slice(0,4000),url:location.href,...(extra||{})},targetOrigin)}catch{}}addEventListener("message",function(e){var d=e.data;if(e.source!==parent||e.origin==="null"||d?.type!=="browser-runtime-diagnostics-handshake"||d.version!==1||typeof d.session!=="string"||!/^[a-z0-9._-]{8,128}$/i.test(d.session))return;targetOrigin=e.origin;session=d.session;send("info","lifecycle","Preview diagnostics connected")});for(const method of ["log","info","warn","error","debug"]){const native=console[method];console[method]=function(...args){try{Reflect.apply(native,console,args)}catch{}const level=method==="error"?"error":method==="warn"?"warn":method==="info"?"info":method==="debug"?"debug":"log";send(level,"console",args.map(x=>x instanceof Error?(x.stack||x.message):String(x)).join(" "))}}addEventListener("error",e=>{const t=e.target;if(t&&t!==window){send("error","resource","Resource failed to load",{url:String(t.src||t.href||location.href)});return}send("error","exception",e.message||"Uncaught exception",{url:e.filename||location.href,line:e.lineno,column:e.colno,stack:e.error&&e.error.stack})},true);addEventListener("unhandledrejection",e=>send("error","unhandled-rejection",e.reason&&e.reason.stack||String(e.reason)))}catch{}})();</script>';
+
+export function watchPreview(log: DevLog, host: HTMLElement, options: { origin?: string; session?: string } = {}) {
+  const session = options.session || (typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : 'br-' + Date.now().toString(36) + Math.random().toString(36).slice(2));
+  const handshake = (frame: HTMLIFrameElement) => {
+    try {
+      const origin = options.origin || new URL(frame.src).origin;
+      if (!origin || origin === 'null' || !frame.src || frame.src === 'about:blank') return;
+      frame.contentWindow?.postMessage({ type: 'browser-runtime-diagnostics-handshake', version: 1, session }, origin);
+    } catch { /* frame may not have a valid preview URL yet */ }
+  };
+  const frames = new Set(Array.from(host.querySelectorAll('iframe')));
+  const onLoad = (event: Event) => { const frame = event.currentTarget; if (frame instanceof HTMLIFrameElement) handshake(frame); };
+  const observeFrame = (frame: HTMLIFrameElement) => { if (frames.has(frame)) return; frames.add(frame); frame.addEventListener('load', onLoad); handshake(frame); };
+  for (const frame of frames) { frame.addEventListener('load', onLoad); handshake(frame); }
+  const observer = typeof MutationObserver !== 'undefined' ? new MutationObserver(() => { for (const frame of Array.from(host.querySelectorAll('iframe'))) observeFrame(frame); }) : undefined;
+  observer?.observe(host, { childList: true, subtree: true });
+  const on = (event: MessageEvent) => {
+    const frame = Array.from(host.querySelectorAll('iframe')).find(candidate => candidate.contentWindow === event.source);
+    if (!frame) return;
+    let expectedOrigin = options.origin;
+    if (!expectedOrigin) { try { expectedOrigin = new URL(frame.src).origin; } catch { return; } }
+    if (event.origin !== expectedOrigin) return;
+    const data = event.data;
+    if (!data || typeof data !== 'object' || data.type !== 'browser-runtime-diagnostic' || data.version !== 1) return;
+    if (data.session !== session || typeof data.session !== 'string') return;
+    if (!['debug','log','info','warn','error'].includes(data.level) || typeof data.message !== 'string' || data.message.length > 4000) return;
+    try { if (JSON.stringify(data).length > 16_000) return; } catch { return; }
+    log.add(typeof data.source === 'string' ? data.source : 'preview', data.level, data.message,
+      Number.isFinite(data.at) ? data.at : Date.now(), {
+        category: typeof data.category === 'string' ? data.category : 'console', url: typeof data.url === 'string' ? data.url : undefined,
+        line: Number.isSafeInteger(data.line) ? data.line : undefined, column: Number.isSafeInteger(data.column) ? data.column : undefined,
+        stack: typeof data.stack === 'string' ? data.stack.slice(0,8000) : undefined, details: data.details, session: data.session,
+      });
   };
   addEventListener('message', on);
-  return () => removeEventListener('message', on);
+  return () => { removeEventListener('message', on); observer?.disconnect(); for (const frame of frames) frame.removeEventListener('load', onLoad); };
 }
 
 export function devPanel(host: HTMLElement, log: DevLog, evaluate?: (code: string) => Promise<unknown>) {
-  host.innerHTML = '<div class="dt-bar"><button data-f="">All</button><button data-f="error">Errors</button><button data-f="network">Network</button><button data-f="clear">Clear</button></div><div class="dt-list" style="flex:1;min-height:0;overflow:auto;white-space:pre-wrap;font:12px ui-monospace,monospace;padding:4px 8px"></div>' + (evaluate ? '<input class="dt-eval" placeholder="Evaluate JavaScript in the page">' : '');
-  const list = host.querySelector<HTMLElement>('.dt-list')!;
-  let filter = '';
-  const draw = () => {
-    const rows = log.query({ limit: 300, ...(filter === 'error' ? { level: 'error' } : filter ? { source: filter } : {}) });
-    list.replaceChildren(...rows.map(e => { const d = document.createElement('div'); d.textContent = `[${e.source}] ${e.text}`; d.style.color = e.level === 'error' ? '#ff7b72' : e.level === 'warn' ? '#e3b341' : ''; return d; }));
-    list.scrollTop = list.scrollHeight;
-  };
-  host.querySelectorAll<HTMLButtonElement>('[data-f]').forEach(b => b.onclick = () => { if (b.dataset.f === 'clear') log.clear(); else { filter = b.dataset.f!; draw(); } });
-  const input = host.querySelector<HTMLInputElement>('.dt-eval');
-  if (input) input.onkeydown = async e => {
-    if (e.key !== 'Enter') return;
-    const code = input.value; input.value = '';
-    try { log.add('eval', 'log', `> ${code}\n${JSON.stringify(await evaluate!(code))}`); } catch (err) { log.add('eval', 'error', String(err)); }
-  };
-  draw();
-  return log.subscribe(draw);
+  host.innerHTML = '<div class="dt-bar" style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;padding:8px;border-bottom:1px solid #2a3c31"><strong class="dt-count" style="margin-right:auto;color:#c9d7ce;font-size:10px">Diagnostics</strong><button data-f="">All</button><button data-f="error">Errors</button><button data-f="warn">Warnings</button><button data-f="clear">Clear</button></div><div class="dt-meta" style="padding:4px 9px;color:#93a69a;font-size:9px"></div><input class="dt-search" placeholder="Filter diagnostics…" aria-label="Filter diagnostics"><div class="dt-list" style="flex:1;min-height:0;overflow:auto;white-space:pre-wrap;font:11px/1.5 ui-monospace,monospace;padding:4px 8px"></div>' + (evaluate ? '<input class="dt-eval" placeholder="Evaluate JavaScript in the page">' : '');
+  const list=host.querySelector<HTMLElement>('.dt-list')!, meta=host.querySelector<HTMLElement>('.dt-meta')!, count=host.querySelector<HTMLElement>('.dt-count')!, searchInput=host.querySelector<HTMLInputElement>('.dt-search')!;
+  let filter='',search='';
+  const draw=()=>{const state=log.stats,rows=log.query({limit:500,...(filter?{level:filter}:{})}).filter(e=>!search||(e.text+' '+(e.url||'')+' '+(e.stack||'')).toLowerCase().includes(search));count.textContent='Diagnostics · '+state.totalRetained+' retained';meta.textContent=(state.dropped?state.dropped+' earlier entries evicted from this bounded session journal. ':'')+(state.oldestSeq?'Sequence '+state.oldestSeq+'–'+state.latestSeq:'No diagnostic events yet.');list.replaceChildren(...rows.map(e=>{const row=document.createElement('details');row.open=e.level==='error';const summary=document.createElement('summary');const where=e.url?' · '+e.url+(e.line?':'+e.line+(e.column?':'+e.column:''):''):'';summary.textContent='['+new Date(e.at).toLocaleTimeString()+'] '+e.level.toUpperCase()+' · '+e.source+where+' · '+e.text;summary.style.color=e.level==='error'?'#ff7b72':e.level==='warn'?'#e3b341':'#bac9be';row.append(summary);if(e.stack||e.details!==undefined){const d=document.createElement('pre');d.style.cssText='margin:5px 0 10px 18px;white-space:pre-wrap;overflow-wrap:anywhere;color:#98aa9d;font-size:10px';let details='';try{details=e.details===undefined?'':JSON.stringify(e.details,null,2)}catch{details='[details unavailable]'}d.textContent=[e.stack,details].filter(Boolean).join('\n\n');row.append(d)}return row}));list.scrollTop=list.scrollHeight};
+  host.querySelectorAll<HTMLButtonElement>('[data-f]').forEach(b=>b.onclick=()=>{if(b.dataset.f==='clear'){log.clear();return}filter=b.dataset.f!;draw()});
+  searchInput.oninput=()=>{search=searchInput.value.toLowerCase().slice(0,200);draw()};
+  const input=host.querySelector<HTMLInputElement>('.dt-eval');if(input)input.onkeydown=async e=>{if(e.key!=='Enter')return;const code=input.value;input.value='';try{log.add('eval','log','> '+code+'\n'+JSON.stringify(await evaluate!(code)))}catch(error){log.add('eval','error',String(error))}};
+  draw();return log.subscribe(draw);
 }
 
 export type ToolScalarType = 'string' | 'number' | 'integer' | 'boolean' | 'array' | 'object' | 'files';
@@ -237,7 +296,8 @@ export function agentTools(rt: AgentWorkspaceRuntime, log: DevLog, extra: Record
     }],
     runtime_capabilities: ['Return the active runtime capability list. Capabilities describe this adapter, not a blanket Node.js compatibility guarantee.', {}, () => ({ capabilities: rt.capabilities ?? [], state: rt.inspect() })],
     save_workspace: ['Persist the active BrowserRuntime workspace snapshot when persistence is supported.', { 'name?': 'string' }, async a => { if (!rt.save) throw new Error('unsupported-capability: this runtime does not expose workspace snapshots'); await rt.save(typeof a.name === 'string' ? a.name : 'default'); return { saved: true, name: a.name ?? 'default' }; }],
-    logs: ['Preview console, errors and terminal lines', { 'level?': 'string', 'source?': 'string', 'since?': 'number', 'limit?': 'integer' }, a => log.query(a as Parameters<DevLog['query']>[0])],
+    logs: ['Preview console, browser exceptions, network failures, Vivari process output and terminal lines. Use after as a sequence cursor for incremental reads.', { 'level?': 'string', 'source?': 'string', 'since?': 'number', 'after?': 'number', 'limit?': 'integer' }, a => log.query(a as Parameters<DevLog['query']>[0])],
+    diagnostic_feed: ['Read sequenced runtime diagnostics with the next cursor and explicit truncation/eviction metadata.', { 'after?': 'number', 'limit?': 'integer', 'source?': 'string', 'level?': 'string' }, a => log.read(a as Parameters<DevLog['read']>[0])],
   };
   if (rt.deleteFile) tools.delete_file = ['Permanently delete one file from the active workspace. Cannot delete a directory or escape the workspace.', { path: 'string' }, async a => { const path = String(a.path); await rt.deleteFile!(path); await rt.onWorkspaceChange?.(); return { path, deleted: true }; }];
   if (rt.deleteDirectory) tools.delete_directory = ['Delete a directory from the active workspace. Recursive by default; set recursive=false to delete only an empty directory. The workspace root and protected runtime directories cannot be deleted.', { path: 'string', 'recursive?': 'boolean' }, async a => { const path = String(a.path); await rt.deleteDirectory!(path, a.recursive !== false); await rt.onWorkspaceChange?.(); return { path, deleted: true }; }];

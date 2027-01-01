@@ -45,6 +45,10 @@ Remote Browser is an optional authenticated Playwright service. Production deplo
 
 Browser Runtime is led by [GC (gc-ed-ship)](https://github.com/gc-ed-ship) and maintained within the [SYNAPSE-DVSPC GitHub organization](https://github.com/SYNAPSE-DVSPC). The canonical source repository is [SYNAPSE-DVSPC/browser-runtime](https://github.com/SYNAPSE-DVSPC/browser-runtime). Contributor names and roles are credited with their consent.
 
+## Preview diagnostics (0.6.0 source candidate)
+
+Browser Runtime and Vivari now have a shared page-level diagnostic protocol. Browser Runtime instruments proxied preview HTML, and the generated Vivari preview Service Worker injects instrumentation into arbitrary project HTML before application scripts run. The IDE correlates browser-console/error/network signals with Vivari process and server lifecycle events. Events are origin- and session-validated, sequenced, bounded and incrementally readable with a cursor and explicit truncation/eviction metadata. This is observability rather than a full debugger; strict CSP, cross-origin child frames and browser-internal-only errors remain outside the page instrumentation boundary. The 0.6.0 source candidate is not considered release-verified until its browser/Vivari release gate passes.
+
 ## Evidence standard
 
 Each adapter or project fixture must identify the exact runtime/framework version, configuration, environment, dependencies, startup/readiness result, rendered preview, interaction/API/database checks, limitations, failures and blocked prerequisites. Recognition, qualification, install, process start, HTTP health, browser render and interaction verification remain separate states.

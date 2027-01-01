@@ -18,5 +18,6 @@ curl -fsSL https://codeload.github.com/maitrungduc1410/vivari/tar.gz/5c3fd771b10
 mkdir -p vendor && cp src/packages/studio/public/vendor/npm-pack.bin vendor/
 mkdir -p preview
 cp -f sw.js preview/sw.js
+node ../scripts/patch-vivari-preview.mjs preview/sw.js
 cp -f src/packages/studio/public/__vv-bridge.html preview/
 printf 'Vivari preview assets ready: %s and %s\n' "$(pwd)/preview/sw.js" "$(pwd)/preview/__vv-bridge.html"

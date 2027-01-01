@@ -254,7 +254,7 @@ Browser Runtime is led by **[GC (`gc-ed-ship`)](https://github.com/gc-ed-ship)**
 
 ## Release status
 
-The source package version is 0.5.9; npm publication and dist-tags are separate registry state. A GitHub source push does not publish a package or create a release tag, and 0.5.9 must not be described as published until npm confirms it. The release-candidate workflow for `da7b730` passed the Node 22/24/26 core jobs and the blocking browser/IDE/Vivari release-integration job; the separate non-blocking template job passed 18/19 fixtures, with Preact's blank preview still unresolved. Review [the exact CI run](https://github.com/SYNAPSE-DVSPC/browser-runtime/actions/runs/53091522681), run the mandatory release gate and npm audit, inspect the tarball, confirm publisher permissions, and verify the version and dist-tags directly with npm after publication. Public APIs may change before 1.0.
+The source package version is 0.6.0. This is a source candidate, not a claim of npm publication: the mandatory browser/Vivari release gate must pass first, and the npm publisher session must be re-authorized (`npm whoami` currently returns `ENEEDAUTH` in the implementation environment). A GitHub source push does not publish a package or change npm dist-tags. The 0.5.9 workflow results described above remain historical evidence for that exact commit only. See [the 0.6.0 release notes](docs/RELEASE_NOTES-0.6.0.md) and [release checklist](docs/public/RELEASING.md). Public APIs may change before 1.0.
 
 ## License
 

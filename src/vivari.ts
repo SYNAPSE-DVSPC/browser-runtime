@@ -10,7 +10,8 @@ export interface VivariLike {
   attachPreview(frame: HTMLIFrameElement): () => void;
   teardown(): void;
 }
-export interface VivariRuntimeOptions { maxOutputChars?: number; maxProcesses?: number; defaultTimeoutMs?: number; maxExecutionTimeoutMs?: number }
+export interface VivariDiagnostic { level: 'debug' | 'log' | 'info' | 'warn' | 'error'; category: string; source: string; message: string; details?: Record<string, unknown> }
+export interface VivariRuntimeOptions { maxOutputChars?: number; maxProcesses?: number; defaultTimeoutMs?: number; maxExecutionTimeoutMs?: number; onDiagnostic?: (event: VivariDiagnostic) => void }
 
 /** Full-VM backend. stderr arrives merged into stdout. Shell isolation is provided by the VM, not this path guard. */
 export class VivariRuntime implements DevRuntime {
@@ -36,10 +37,21 @@ export class VivariRuntime implements DevRuntime {
     }
     this.cwd = VirtualFS.resolve('/', cwd);
     this.ready = this.cwd === '/' ? Promise.resolve() : vm.fs.mkdir(this.cwd, { recursive: true });
-    this.offEvents.push(vm.on('server-ready', (port: number) => { if (!this.disposed) { this.ports.add(port); for (const f of [...this.subs]) { try { f(port); } catch { /* isolate observers */ } } } }));
-    this.offEvents.push(vm.on('port', (port: number, kind: string) => { if (kind === 'close') this.ports.delete(port); }));
+    this.offEvents.push(vm.on('server-ready', (port: number) => { if (!this.disposed) { this.ports.add(port); this.diagnostic('info', 'server', 'Vivari server is accepting connections', { port }); for (const f of [...this.subs]) { try { f(port); } catch { /* isolate observers */ } } } }));
+    this.offEvents.push(vm.on('port', (port: number, kind: string) => { if (kind === 'close') { this.ports.delete(port); this.diagnostic('info', 'server', 'Vivari server port closed', { port }); } }));
+    this.diagnostic('info', 'runtime', 'Vivari VM adapter attached', { cwd: this.cwd });
   }
   private assertActive() { if (this.disposed) throw new Error('runtime disposed'); }
+  private diagnostic(level: VivariDiagnostic['level'], category: string, message: string, details?: Record<string, unknown>) {
+    try { this.options.onDiagnostic?.({ level, category, source: 'vivari.' + category, message: message.replace(/\b((?:api[_-]?key|access[_-]?token|refresh[_-]?token|token|password|passwd|secret|client[_-]?secret)\s*[:=]\s*)[^\s,;]+/gi, '$1[redacted]').slice(0, 8000), ...(details ? { details } : {}) }); } catch { /* diagnostics are observational and cannot affect VM operation */ }
+  }
+  private diagnosticOutput(source: string, chunk: string, details: Record<string, unknown> = {}) {
+    const clean = chunk.replace(/\x1b\[[0-9;?]*[A-Za-z]/g, '').replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, '');
+    for (const line of clean.split(/\r?\n/).filter(value => value.trim())) {
+      const level = /\b(error|failed|exception|traceback|fatal|err!)\b/i.test(line) ? 'error' : /\b(warn|warning)\b/i.test(line) ? 'warn' : 'log';
+      this.diagnostic(level, source, line, details);
+    }
+  }
   /** Lexically confines adapter file operations to cwd. The underlying VM must still enforce OS/symlink isolation. */
   private abs(path: string) {
     const candidate = VirtualFS.resolve(this.cwd, path);
@@ -139,7 +151,14 @@ export class VivariRuntime implements DevRuntime {
     return this.vm.fs.readFile(absolute, 'utf-8');
   }
   /** Required for dev-server live update in a preview iframe. Returns a detach function. */
-  attachPreview(frame: HTMLIFrameElement) { this.assertActive(); return this.vm.attachPreview(frame); }
+  attachPreview(frame: HTMLIFrameElement) {
+    this.assertActive();
+    let origin = 'unknown'; try { origin = new URL(frame.src).origin; } catch { /* frame may not have navigated yet */ }
+    this.diagnostic('info', 'preview', 'Attaching Vivari live preview', { origin });
+    const detach = this.vm.attachPreview(frame);
+    let attached = true;
+    return () => { if (!attached) return; attached = false; try { detach(); this.diagnostic('info', 'preview', 'Vivari live preview detached'); } catch (error) { this.diagnostic('warn', 'preview', 'Vivari preview detach failed', { error: String(error) }); throw error; } };
+  }
   /** Interactive shell with stdin, for terminal UIs. */
   async shell(cols: number, rows: number, write: (data: string) => void) {
     this.assertActive(); await this.ready;
@@ -151,15 +170,19 @@ export class VivariRuntime implements DevRuntime {
       child = await this.vm.spawn('sh', [], { cwd: this.cwd, terminal: { cols, rows } });
       if (this.disposed) { child.kill(); throw new Error('runtime disposed'); }
     } finally { this.pendingShells--; }
+    const shellId = 'vs' + this.nextId++;
     const shell = { kill: () => child.kill(), exit: child.exit };
     this.shells.add(shell);
-    void child.exit.finally(() => this.shells.delete(shell)).catch(() => {});
+    this.diagnostic('info', 'shell', 'Vivari interactive shell started', { shellId, cwd: this.cwd });
+    void child.exit.then(code => this.diagnostic(code === 0 ? 'info' : 'error', 'shell', 'Vivari interactive shell exited', { shellId, exitCode: code }))
+      .finally(() => this.shells.delete(shell)).catch(error => this.diagnostic('error', 'shell', 'Vivari shell exit signal failed', { shellId, error: String(error) }));
     let outputChars = 0;
     void child.output.pipeTo(new WritableStream({ write: d => {
       outputChars += d.length;
       if (outputChars > (this.options.maxOutputChars ?? 1_000_000)) { child.kill(); throw new Error('runtime output limit exceeded'); }
+      this.diagnosticOutput('shell', d, { shellId });
       try { write(d); } catch { /* terminal subscribers are observational */ }
-    } })).catch(() => {});
+    } })).catch(error => this.diagnostic('error', 'shell', 'Vivari shell output stream failed', { shellId, error: String(error) }));
     const input = child.input.getWriter();
     return {
       send: (d: string) => { if (this.disposed) return Promise.reject(new Error('runtime disposed')); return input.write(d); },
@@ -233,6 +256,8 @@ export class VivariRuntime implements DevRuntime {
   exec(command: string, args: string[] = [], opts: { timeoutMs?: number } = {}): RuntimeProcess {
     this.assertActive();
     const p = new RuntimeProcess(`v${this.nextId++}`, [command, ...args].join(' '));
+    const startedAt = Date.now();
+    this.diagnostic('info', 'process', 'Vivari process requested', { processId: p.processId, command, argumentCount: args.length });
     const requestedTimeout = opts.timeoutMs ?? this.options.defaultTimeoutMs;
     if (requestedTimeout !== undefined && (!Number.isFinite(requestedTimeout) || requestedTimeout <= 0)) throw new RangeError('timeoutMs must be a positive finite number');
     const timeoutMs = requestedTimeout === undefined ? undefined : Math.min(requestedTimeout, this.options.maxExecutionTimeoutMs ?? 300_000);
@@ -252,12 +277,14 @@ export class VivariRuntime implements DevRuntime {
         if (p.status !== 'running') return;
         chars += d.length;
         if (chars > (this.options.maxOutputChars ?? 1_000_000)) { p.fail('resource-limit', 'output limit exceeded'); child.kill(); return; }
+        this.diagnosticOutput('process', d, { processId: p.processId, command });
         try { p.stdout.push(d); } catch { /* stream observers are isolated */ }
-      } })).catch(() => {});
+      } })).catch(error => this.diagnostic('error', 'process', 'Vivari process output stream failed', { processId: p.processId, command, error: String(error) }));
       const code = await child.exit;
       await Promise.race([drained, new Promise(r => setTimeout(r, 500))]);
       p.settle(code === 0 ? 'completed' : 'failed', code);
-    }).catch(e => p.fail('runtime-error', String(e)));
+      this.diagnostic(code === 0 ? 'info' : 'error', 'process', 'Vivari process exited', { processId: p.processId, command, exitCode: code, status: p.status, durationMs: Date.now() - startedAt });
+    }).catch(e => { p.fail('runtime-error', String(e)); this.diagnostic('error', 'process', 'Vivari process could not start or complete', { processId: p.processId, command, error: String(e), durationMs: Date.now() - startedAt }); });
     return p;
   }
   onPort(f: (port: number) => void) { this.assertActive(); this.subs.add(f); return () => { this.subs.delete(f); }; }
@@ -295,7 +322,7 @@ export class VivariRuntime implements DevRuntime {
     for (const cancel of [...this.portWaiters]) cancel();
     for (const p of [...this.live]) p.kill();
     for (const shell of [...this.shells]) { try { shell.kill(); } catch { /* best-effort */ } }
-    try { this.vm.teardown(); } catch { /* disposal remains terminal */ }
+    try { this.vm.teardown(); this.diagnostic('info', 'runtime', 'Vivari VM teardown requested'); } catch (error) { this.diagnostic('error', 'runtime', 'Vivari VM teardown failed', { error: String(error) }); /* disposal remains terminal */ }
     await Promise.all([...this.live].map(p => p.wait()));
     // VM teardown owns final shell-process termination; do not let a broken provider exit promise hang disposal.
     this.shells.clear(); this.ports.clear();

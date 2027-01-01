@@ -2,6 +2,17 @@
 
 Notable user-facing changes are recorded here. Detailed engineering notes live in `docs/`.
 
+## 0.6.0 — Preview diagnostics and durable feedback (2027-01-01)
+
+- Added a sequenced diagnostic journal with cursor reads, source/category metadata, source locations, stack traces, bounded retention and explicit dropped-entry/truncation reporting.
+- Added first-party preview instrumentation for Browser Runtime pages: console API calls, uncaught exceptions, unhandled promise rejections, failed resources, CSP violations and fetch/XHR failures are relayed to the owning IDE session.
+- Replaced wildcard preview diagnostic messaging with exact-origin, source-window and per-preview-session validation. The preview handshake binds Vivari pages to their embedding IDE origin before they can report events.
+- Added an idempotent Vivari Service Worker patcher so arbitrary HTML preview documents are instrumented before application code runs, including browser-console and network failures.
+- Added Vivari adapter diagnostics for VM attachment, server readiness/port lifecycle, preview attach/detach, process starts/exits, output streams, error output and teardown failures. Diagnostic callbacks are observational and do not change process outcomes.
+- Exposed `diagnostic_feed` with sequence cursors and explicit retention metadata to agent tools while preserving the existing `logs` result shape.
+- Added regression tests for diagnostic origin/session validation, journal cursor semantics, bounded-buffer eviction, Vivari output/process failures and idempotent Service Worker patching.
+- Browser integration / real Vivari browser verification remains a mandatory release gate; an unavailable browser prerequisite is blocked, not passed.
+
 ## 0.5.9 — Regression fixes (2027-01-01)
 
 - Stop npm command timers when child services start listening and chain that event through direct, shell-chained and nested npm scripts.

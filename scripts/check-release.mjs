@@ -10,7 +10,7 @@ const errors = [];
 const expectedRepository = 'git+https://github.com/SYNAPSE-DVSPC/browser-runtime.git';
 
 if (pkg.name !== '@gc_synapse/browser-runtime') errors.push('Package name must be @gc_synapse/browser-runtime.');
-if (!/^0\.5\.\d+$/.test(pkg.version)) errors.push(`Expected a pre-1.0 0.5.x release candidate; found ${pkg.version}.`);
+if (!/^0\.6\.\d+$/.test(pkg.version)) errors.push(`Expected a pre-1.0 0.6.x release candidate; found ${pkg.version}.`);
 if (pkg.license !== 'MIT') errors.push('Package license must be MIT.');
 if (pkg.engines?.node !== '>=22') errors.push('Node engine must be >=22 (Node 20 is end-of-life).');
 if (pkg.author !== 'GC (@gc-ed-ship)') errors.push('Package author must identify GC via https://github.com/gc-ed-ship.');
