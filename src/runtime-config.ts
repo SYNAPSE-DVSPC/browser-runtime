@@ -259,7 +259,7 @@ export async function resolveRuntimeConfig(source: RuntimeConfigSource, options:
       return configured;
     }
     const scriptName = key === 'install' ? undefined : key;
-    const fromPackage = scriptName ? command(packageScripts[scriptName], key) : undefined;
+    const fromPackage = scriptName && command(packageScripts[scriptName], key) ? 'npm run ' + scriptName : undefined;
     if (fromPackage) provenance[`commands.${key}`] = 'package.json';
     return fromPackage;
   };
@@ -271,19 +271,25 @@ export async function resolveRuntimeConfig(source: RuntimeConfigSource, options:
   if (rawProductionMode !== undefined && rawProductionMode !== 'build-and-start' && rawProductionMode !== 'static') throw new Error('production.mode must be build-and-start or static');
   const productionMode: 'build-and-start' | 'static' | undefined = rawProductionMode as 'build-and-start' | 'static' | undefined;
   const deployment = validateDeployment(merged.deployment);
+  const configuredFramework = optionalString(project.framework, 'project.framework');
+  const configuredLanguage = optionalString(project.language, 'project.language');
+  const configuredPackageManager = optionalString(runtime.packageManager, 'runtime.packageManager');
+  const framework = configuredFramework?.toLowerCase() === 'auto' ? detectedFramework : configuredFramework ?? detectedFramework;
+  const language = configuredLanguage?.toLowerCase() === 'auto' ? detectedLanguage : configuredLanguage ?? detectedLanguage;
+  const packageManager = configuredPackageManager?.toLowerCase() === 'auto' ? detectedPackageManager : configuredPackageManager ?? detectedPackageManager;
   const output = {
     schema: 'browser-runtime/resolved-v1' as const,
     sourceFiles,
     project: {
       ...(optionalString(project.name, 'project.name') ?? packageName ? { name: optionalString(project.name, 'project.name') ?? packageName } : {}),
-      ...(optionalString(project.framework, 'project.framework') ?? detectedFramework ? { framework: optionalString(project.framework, 'project.framework') ?? detectedFramework } : {}),
-      ...(optionalString(project.language, 'project.language') ?? detectedLanguage ? { language: optionalString(project.language, 'project.language') ?? detectedLanguage } : {}),
+      ...(framework ? { framework } : {}),
+      ...(language ? { language } : {}),
     },
     runtime: {
       provider: optionalString(runtime.provider, 'runtime.provider') ?? 'auto',
       environment: optionalString(runtime.environment, 'runtime.environment') ?? detectedLanguage ?? 'auto',
       ...(optionalString(runtime.version, 'runtime.version') ? { version: optionalString(runtime.version, 'runtime.version') } : {}),
-      ...(optionalString(runtime.packageManager, 'runtime.packageManager') ? { packageManager: optionalString(runtime.packageManager, 'runtime.packageManager') ?? detectedPackageManager } : {}),
+      ...(packageManager ? { packageManager } : {}),
       capabilities: stringList(runtime.capabilities, 'runtime.capabilities'),
     },
     commands,

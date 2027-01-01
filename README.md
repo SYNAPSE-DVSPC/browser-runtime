@@ -252,7 +252,7 @@ Browser Runtime is led by **[GC (`gc-ed-ship`)](https://github.com/gc-ed-ship)**
 
 ## Release status
 
-The source package version is 0.5.8. npm publication and dist-tags are separate registry state: a GitHub source push does not publish a package or create a release tag. Before publishing 0.5.8, run the mandatory release gate and npm audit (moderate or higher must fail), verify both core-only and full optional-dependency consumer installs, review browser/framework conformance evidence, inspect the final tarball, confirm GitHub CI is green for the exact release commit, and publish only from an authorized maintainer account. After publication, verify the version and dist-tags directly with npm. Public APIs may change before 1.0.
+The source package version is 0.5.9. npm publication and dist-tags are separate registry state: a GitHub source push does not publish a package or create a release tag. Before publishing 0.5.9, run the mandatory release gate and npm audit (moderate or higher must fail), verify both core-only and full optional-dependency consumer installs, review browser/framework conformance evidence, inspect the final tarball, confirm GitHub CI is green for the exact release commit, and publish only from an authorized maintainer account. After publication, verify the version and dist-tags directly with npm. Public APIs may change before 1.0.
 
 ## License
 

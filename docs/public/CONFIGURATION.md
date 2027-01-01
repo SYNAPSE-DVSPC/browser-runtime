@@ -195,3 +195,8 @@ HTTP health and route checks do not prove that the application mounted in a brow
 - Secret values must not be stored in the config. Use `secret://` references and obtain real values through a separately authorized secrets provider.
 - Runtime capability declarations are requests/metadata, not grants. A host must compare them to its actual capabilities before execution.
 - Deployment metadata does not provision or publish infrastructure by itself.
+
+
+## 0.5.9 resolution behavior
+
+framework: auto, language: auto and runtime.packageManager: auto resolve to statically detected project facts. An omitted package manager is also inferred from a supported lockfile. Inferred package.json scripts resolve to npm run <script-name> so npm interprets operators such as &&; explicit project/API commands are left unchanged. When package.json exists and no install command is configured, lifecycle.install() uses the resolved package manager's install operation.

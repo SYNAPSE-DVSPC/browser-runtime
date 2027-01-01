@@ -1,6 +1,6 @@
 # Release checklist
 
-Browser Runtime is pre-1.0. At the last registry check on 2026-12-31, npm listed version 0.5.7, with both latest and beta dist-tags pointing to 0.5.7. The repository source/package version is 0.5.8, committed to main but not yet published at that check. Registry tags are mutable; verify them again immediately before and after publication. Publishing to GitHub or creating a source archive does not publish the npm package.
+Browser Runtime is pre-1.0. At the last registry check on 2026-12-31, npm listed version 0.5.7, with both latest and beta dist-tags pointing to 0.5.7. The current source candidate is 0.5.9; a GitHub source push does not publish it or change npm dist-tags. Registry tags are mutable; verify them again immediately before and after publication. Publishing to GitHub or creating a source archive does not publish the npm package.
 
 ## Project identity
 
@@ -17,7 +17,7 @@ For source changes and release commits, follow the existing `main`-branch workfl
 ## Before release
 
 1. Confirm `npm whoami` is the account authorized to publish `@gc_synapse/browser-runtime`.
-2. Check whether the target version already exists: npm view @gc_synapse/browser-runtime@0.5.8 version. If it exists, do not overwrite it or reuse the version; inspect the registry and choose a new version.
+2. Check whether the target version already exists: npm view @gc_synapse/browser-runtime@0.5.9 version. If it exists, do not overwrite it or reuse the version; inspect the registry and choose a new version.
 3. Confirm package metadata with `npm run check:release` and run `npm audit --audit-level=moderate`; resolve any moderate, high or critical findings before publication.
 4. Run the mandatory clean-install and release gate below. Do not treat unavailable dependencies, browsers or external services as passing.
 5. Review the separate non-blocking template-conformance report for the exact commit. On source commit e70f88b, 18/19 fixtures passed. Preact alone failed: Vite reported ready and HMR activity, but the preview frame remained blank until timeout; console errors, page errors and failed requests were empty. Record this as an unresolved Preact conformance failure, not a passed fixture or an established product-wide failure.
@@ -43,7 +43,7 @@ npm run verify:pack
 npm publish --dry-run --access public --tag beta
 ```
 
-`test:release` is the mandatory release gate. It runs the core runtime, browser/IDE/language/Python/remote-browser/agent, Runtime Intelligence, public-site/preview security, Vivari adapter checks, installed asset audit and full optional-feature consumer verification. It intentionally does not make experimental template conformance a publication blocker.
+`test:release` is the mandatory release gate. The 0.5.9 regression suite is included in npm test and runs independently with npm run test:regressions-059. It runs the core runtime, browser/IDE/language/Python/remote-browser/agent, Runtime Intelligence, public-site/preview security, Vivari adapter checks, installed asset audit and full optional-feature consumer verification. It intentionally does not make experimental template conformance a publication blocker.
 
 The test:templates command runs the experimental template battery as a separate non-blocking conformance job. On source commit e70f88b, React, Vue, Svelte, Solid, Lit, Express, Express-SQLite, Fastify, Koa, Hono, GraphQL, Socket.IO, Python, SQLite, PostgreSQL, Lua, Ruby and Prolog passed. Preact timed out with a blank preview despite Vite ready/HMR activity and no console/page/failed-request diagnostics. Keep the Preact result visible as unresolved; a passing bundled starter remains limited to its tested fixture and does not imply arbitrary-project compatibility.
 
@@ -69,7 +69,7 @@ Consumers install this pre-1.0 candidate with `npm install @gc_synapse/browser-r
 
 ## GitHub release
 
-After pushing the release commit to main, create and push a tag matching the package version (v0.5.8). The mandatory Release Validation checks must pass and the non-blocking template report must be reviewed before creating a public GitHub Release. Attach the reviewed npm tarball and source archive only after verifying their contents.
+After pushing the release commit to main, create and push a tag matching the package version (v0.5.9). The mandatory Release Validation checks must pass and the non-blocking template report must be reviewed before creating a public GitHub Release. Attach the reviewed npm tarball and source archive only after verifying their contents.
 
 ## Source archive
 

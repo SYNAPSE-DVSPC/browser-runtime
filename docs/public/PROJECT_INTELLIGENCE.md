@@ -44,3 +44,6 @@ Full-stack: Next.js, Nuxt, SvelteKit, Astro, React Router Framework Mode, Django
 Backend/API: Express, Fastify, Koa, Hono, NestJS, AdonisJS, Hapi, GraphQL Yoga, Apollo Server, Mercurius, Socket.IO, tRPC, Flask, FastAPI, Starlette, Litestar, Quart.
 
 This is a static detection catalogue, not a claim that every listed framework already has a compatible runtime adapter. Runtime support should be added only after an adapter is implemented and its one-off verification passes.
+
+
+Express 4/5 can be detected as a project framework, but detection does not imply WorkerJsEngine compatibility. The default engine returns ERR_UNSUPPORTED_CAPABILITY and recommends VivariRuntime for its VM-backed Node/npm environment.

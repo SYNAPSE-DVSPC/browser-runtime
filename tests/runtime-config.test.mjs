@@ -64,8 +64,8 @@ test('loads SYNAPSE YAML config and resolves package script fallbacks', async ()
   assert.equal(result.runtime.provider, 'browser');
   assert.equal(result.commands.dev, 'npm run preview');
   assert.equal(result.commands.build, 'npm run build:production');
-  assert.equal(result.commands.start, 'node server.js');
-  assert.equal(result.commands.test, 'node test.js');
+  assert.equal(result.commands.start, 'npm run start');
+  assert.equal(result.commands.test, 'npm run test');
   assert.equal(result.provenance['commands.dev'], '.synapse/project.yml');
   assert.equal(result.provenance['commands.start'], 'package.json');
   assert.equal(result.preview.port, 4173);
@@ -99,11 +99,11 @@ test('package scripts are used when no external config exists', async () => {
   const result = await resolveRuntimeConfig(source({
     'package.json': JSON.stringify({ scripts: { dev: 'vite', build: 'vite build', start: 'node server.js' } }),
   }));
-  assert.equal(result.commands.dev, 'vite');
-  assert.equal(result.commands.build, 'vite build');
+  assert.equal(result.commands.dev, 'npm run dev');
+  assert.equal(result.commands.build, 'npm run build');
   assert.equal(result.runtime.provider, 'auto');
   assert.deepEqual(result.sourceFiles, ['package.json']);
-  assert.deepEqual(result.production, { build: 'vite build', start: 'node server.js' });
+  assert.deepEqual(result.production, { build: 'npm run build', start: 'npm run start' });
 });
 
 test('configuration validation rejects unsafe paths, commands, schemas and plaintext secrets', async () => {

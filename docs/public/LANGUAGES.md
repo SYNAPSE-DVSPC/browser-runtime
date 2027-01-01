@@ -64,3 +64,6 @@ Vivari starters include React, Vue and Svelte via Vite; Solid, Preact and Lit; E
 ## Tried, not included
 
 BiwaScheme and php-wasm expect a DOM and failed in a worker.
+
+
+Express 4 and 5 are not supported by the default WorkerJsEngine. Express projects need a fuller Node and OS environment; use VivariRuntime with its VM shell and process-spawn capabilities. Static detection is not a guarantee of default-engine execution support.

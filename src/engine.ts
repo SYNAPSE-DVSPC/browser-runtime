@@ -29,6 +29,18 @@ function workerMain(port: any): void {
     const finish = (code: number) => { if (!done) { done = true; port.post({ type: 'exit', code }); } };
     const fail = (e: any) => { if (e !== EXIT) { write('stderr', (e?.stack ?? String(e)) + '\n'); finish(1); } };
     const check = () => realST(() => { if (!timers.size && pendingIO === 0) finish(proc.exitCode ?? 0); }, 10);
+    const trackAsync = (value: any) => {
+      if (!value || typeof value.then !== 'function') return value;
+      pendingIO++;
+      let settled = false;
+      const release = () => { if (settled) return; settled = true; pendingIO--; check(); };
+      return Promise.resolve(value).then((result: any) => { release(); return result; }, (error: any) => { release(); throw error; });
+    };
+    const wrapAsyncMethods = (target: any, methods: string[]) => {
+      for (const method of methods) { const original = target?.[method]; if (typeof original !== 'function') continue;
+        try { target[method] = function (...args: any[]) { return trackAsync(Reflect.apply(original, this, args)); }; } catch { /* non-writable platform API */ }
+      }
+    };
     const show = (x: any) => { if (typeof x === 'string') return x; if (x instanceof Error) return x.stack; try { return JSON.stringify(x) ?? String(x); } catch { return String(x); } };
     const line = (type: string) => (...a: any[]) => write(type, a.map(show).join(' ') + '\n');
     const con = { log: line('stdout'), info: line('stdout'), debug: line('stdout'), warn: line('stderr'), error: line('stderr') };
@@ -89,6 +101,17 @@ function workerMain(port: any): void {
     const missing = (p: string) => Object.assign(new Error('ENOENT: ' + p), { code: 'ENOENT' });
     const servers: any = {};
     const text = (c: any) => typeof c === 'string' ? c : new TextDecoder().decode(c);
+    const requestChunk = (bytes: Uint8Array) => {
+      const chunk = bytes.slice();
+      Object.defineProperty(chunk, 'toString', { configurable: true, value: (encoding = 'utf-8') => {
+        const normalized = String(encoding).toLowerCase();
+        if (normalized === 'hex') return Array.from(chunk, byte => byte.toString(16).padStart(2, '0')).join('');
+        if (normalized === 'base64' && typeof btoa === 'function') { let binary=''; for (const byte of chunk) binary+=String.fromCharCode(byte); return btoa(binary); }
+        const label = normalized === 'utf8' ? 'utf-8' : normalized === 'latin1' || normalized === 'binary' ? 'iso-8859-1' : normalized === 'ascii' ? 'windows-1252' : normalized;
+        return new TextDecoder(label).decode(chunk);
+      }});
+      return chunk;
+    };
     serve = (m: any) => {
       const headers: any = {};
       let body = '', sent = false;
@@ -136,7 +159,7 @@ function workerMain(port: any): void {
           if (bodyBytes.byteLength) {
             const BufferCtor = (globalThis as any).Buffer;
             const chunk = encoding ? new TextDecoder(encoding).decode(bodyBytes)
-              : BufferCtor?.from ? BufferCtor.from(bodyBytes) : bodyBytes;
+              : BufferCtor?.from ? BufferCtor.from(bodyBytes) : requestChunk(bodyBytes);
             for (const listener of [...dataListeners]) { try { listener(chunk); } catch (error) { fail(error); } }
           }
           for (const listener of [...endListeners]) { try { listener(); } catch (error) { fail(error); } }
@@ -241,6 +264,7 @@ function workerMain(port: any): void {
     };
     const req = (dir: string) => (id: string) => {
       const name = id.replace(/^node:/, '');
+      if (name === 'express') throw Object.assign(new Error('unsupported-capability: Express 4 and 5 are not supported by the default Browser Runtime engine; use VivariRuntime with its VM shell and process-spawn capabilities.'), { code: 'ERR_UNSUPPORTED_CAPABILITY' });
       if (Object.hasOwn(builtins, name)) return builtins[name];
       const found = resolve(dir, name);
       if (!found) throw new Error(`unsupported-capability: cannot resolve module '${id}'`);
@@ -250,6 +274,8 @@ function workerMain(port: any): void {
     try {
       const g = globalThis as any;
       g.global ??= g;
+      wrapAsyncMethods(g.crypto?.subtle, ['decrypt','deriveBits','deriveKey','digest','encrypt','exportKey','generateKey','importKey','sign','unwrapKey','wrapKey']);
+      wrapAsyncMethods(g.WebAssembly, ['compile','compileStreaming','instantiate','instantiateStreaming']);
       const b = fromPackage(job.cwd, 'buffer');
       if (b) g.Buffer ??= load(b).Buffer;
       const nativeFetch = g.fetch;

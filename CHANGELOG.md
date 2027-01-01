@@ -2,6 +2,18 @@
 
 Notable user-facing changes are recorded here. Detailed engineering notes live in `docs/`.
 
+## 0.5.9 — Regression fixes (2027-01-01)
+
+- Stop npm command timers when child services start listening and chain that event through direct, shell-chained and nested npm scripts.
+- Track pending Web Crypto and WebAssembly work so an async operation cannot be reported complete early.
+- Preserve UTF-8 request bodies when browser chunks are concatenated without Node Buffer.
+- Resolve framework/language/packageManager auto values from static detection, including package-manager inference from lockfiles.
+- Invoke inferred package.json scripts through npm run, preserving explicitly configured commands.
+- Infer npm install when package.json exists and no install command is configured.
+- Fail startup quickly if a service exits during health-check verification.
+- Return an actionable unsupported-capability error for Express 4/5 on WorkerJsEngine and direct users to VivariRuntime.
+- Add regression tests to npm test, including WebAssembly async and Express boundary coverage.
+
 ## 0.5.8 — Source candidate (2026-12-31)
 
 - Updated Sucrase to 3.35.1, removing the older transitive glob/minimatch dependency path; the regenerated lockfile now passes npm audit --audit-level=moderate with zero known vulnerabilities.

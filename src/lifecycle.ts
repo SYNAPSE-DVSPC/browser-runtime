@@ -138,7 +138,7 @@ export class RuntimeLifecycleController {
   }
   private assertActive() { if (this.disposed) throw new LifecycleError('lifecycle controller has been disposed', 'disposed'); }
   private commandFor(op: LifecycleOperation | LifecycleServiceKind): string {
-    if (op === 'install') return this.config.commands.install ?? '';
+    if (op === 'install') { if (this.config.commands.install) return this.config.commands.install; if (this.config.sourceFiles.includes('package.json')) return (this.config.runtime.packageManager ?? 'npm') + ' install'; return ''; }
     if (op === 'test') return this.config.commands.test ?? '';
     if (op === 'build') return this.config.production?.build ?? this.config.deployment?.build?.command ?? this.config.commands.build ?? '';
     if (op === 'development') return this.config.commands.dev ?? '';
@@ -266,7 +266,7 @@ export class RuntimeLifecycleController {
         if (process.status !== 'running') throw new LifecycleError('service exited during startup', 'startup');
         this.verification.serverListening = true;
         this.emit('server-listening');
-        await this.verify(kind, port, options);
+        await this.verify(kind, port, options, process);
       } else {
         this.warnings.push('no preview.port is configured; HTTP readiness was not verified');
         if (process.status !== 'running') throw new LifecycleError('service exited during startup', 'startup');
@@ -285,7 +285,7 @@ export class RuntimeLifecycleController {
     }
   }
 
-  private async verify(kind: LifecycleServiceKind, port: number, options: StartOptions) {
+  private async verify(kind: LifecycleServiceKind, port: number, options: StartOptions, process: LifecycleProcess) {
     const health = kind === 'production' && this.config.deployment?.healthcheck ? this.config.deployment.healthcheck : this.config.preview.healthcheck;
     const path = health?.path ?? this.config.preview.route ?? '/';
     const requestTimeout = options.requestTimeoutMs ?? this.requestTimeout;
@@ -293,10 +293,12 @@ export class RuntimeLifecycleController {
     this.verification.healthCheck = 'pending';
     this.emit('health-checking');
     let lastFailure = 'no response';
+    const exited = process.wait().then(result => { throw new LifecycleError('service exited during health check (' + result.status + (result.exitCode === null ? '' : ', exit ' + result.exitCode) + ')', 'startup'); });
     while (Date.now() <= deadline) {
       if (options.signal?.aborted) throw new DOMException('service startup aborted', 'AbortError');
+      if (process.status !== 'running') throw new LifecycleError('service exited during health check', 'startup');
       try {
-        const response = await this.provider.request(port, path, 'GET', requestTimeout);
+        const response = await Promise.race([this.provider.request(port, path, 'GET', requestTimeout), exited]);
         if (response.status >= 200 && response.status < 400) {
           this.verification.healthCheck = 'passed';
           if (this.options.verifyRoutes ?? this.config.verification.startup) {
@@ -316,9 +318,10 @@ export class RuntimeLifecycleController {
         this.verification.healthCheck = 'pending';
       } catch (error) {
         if (error instanceof LifecycleError) { if (this.verification.routes === 'pending') this.verification.routes = 'failed'; throw error; }
+        if (process.status !== 'running') throw new LifecycleError('service exited during health check: ' + (error instanceof Error ? error.message : String(error)), 'startup', { cause: error });
         lastFailure = error instanceof Error ? error.message : String(error);
       }
-      await pause(Math.min(this.interval, Math.max(0, deadline - Date.now())));
+      await Promise.race([pause(Math.min(this.interval, Math.max(0, deadline - Date.now()))), exited]);
     }
     this.verification.healthCheck = 'failed';
     throw new LifecycleError('health check failed for ' + path + ': ' + lastFailure, 'health-check');

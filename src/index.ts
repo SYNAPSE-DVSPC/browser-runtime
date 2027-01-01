@@ -69,6 +69,8 @@ export class RuntimeProcess {
   status: Status = 'running';
   exitCode: number | null = null;
   onKill = () => {};
+  onServerListen = () => {};
+  serverListening() { try { this.onServerListen(); } catch { /* isolate lifecycle observers */ } }
   private started = performance.now();
   private resolve!: (r: ExecutionResult) => void;
   private done = new Promise<ExecutionResult>(r => { this.resolve = r; });
@@ -339,8 +341,13 @@ export class BrowserRuntime implements DevRuntime, WorkspaceFilesystem {
     return !!snap;
   }
 
+  private linkServerListening(child: RuntimeProcess, owner: RuntimeProcess) {
+    const previous = child.onServerListen;
+    child.onServerListen = () => { previous(); owner.serverListening(); };
+  }
   private async npm(p: RuntimeProcess, [sub, ...rest]: string[], timeoutMs: number) {
     this.track(p);
+    const inheritedServerListen = p.onServerListen;
     const abort = new AbortController();
     let child: RuntimeProcess | undefined, outputChars = 0;
     const forward = (stream: Stream, data: string) => {
@@ -350,6 +357,7 @@ export class BrowserRuntime implements DevRuntime, WorkspaceFilesystem {
       else stream.push(data);
     };
     const timer = setTimeout(() => { p.errors.push({ code: 'timeout', message: `exceeded ${timeoutMs} ms` }); p.kill('timeout'); }, timeoutMs);
+    p.onServerListen = () => { clearTimeout(timer); inheritedServerListen(); };
     p.onKill = () => { abort.abort(); child?.kill(); };
     try {
       const file = this.path('package.json');
@@ -377,6 +385,7 @@ export class BrowserRuntime implements DevRuntime, WorkspaceFilesystem {
           if (p.status === 'running') { forward(p.stdout, r.stdout); forward(p.stderr, r.stderr); p.errors.push(...r.errors); if (p.status === 'running') p.settle(r.status, r.exitCode); }
         } else {
           const [cmd = '', ...args] = script.trim().split(/\s+/); child = this.exec(cmd, args);
+          this.linkServerListening(child, p);
           p.onKill = () => { abort.abort(); child?.kill(); };
           child.stdout.subscribe(d => forward(p.stdout, d)); child.stderr.subscribe(d => forward(p.stderr, d));
           const r = await child.wait();
@@ -451,6 +460,7 @@ export class BrowserRuntime implements DevRuntime, WorkspaceFilesystem {
           const existing = this.servers.get(ev.port);
           if (existing && existing.p.status === 'running' && existing.p !== p) { p.fail('runtime-error', `port ${ev.port} is already in use`); p.onKill(); return; }
           this.servers.set(ev.port, { p, send: m => h.send(m) });
+          p.serverListening();
           for (const f of [...this.portSubs]) { try { f(ev.port); } catch { /* isolate observers */ } }
         }
         else if (ev.type === 'close') {
@@ -511,6 +521,7 @@ export class BrowserRuntime implements DevRuntime, WorkspaceFilesystem {
         if (words.length) {
           if (owner && owner.status !== 'running') break;
           active = this.exec(words[0]!, words.slice(1));
+          if (owner) this.linkServerListening(active, owner);
           const r = await active.wait();
           active = undefined;
           let out = r.stdout;
