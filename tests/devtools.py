@@ -128,8 +128,27 @@ try:
         pg.click('#run'); v = pg.frame_locator('#view iframe'); v.get_by_text('Count 0').wait_for(timeout=150000)
         pg.evaluate("""agent.call('write_file',{path:'main.js',content:"console.log('from app');document.body.append('edited');setTimeout(()=>{throw new Error('app boom')},200)"})""")
         v.get_by_text('edited').wait_for(timeout=30000); pg.wait_for_timeout(1500)
-        logs = pg.evaluate("agent.call('logs',{source:'preview'})")
-        check('IDE agent sees preview console and errors', any('from app' in e['text'] for e in logs) and any('app boom' in e['text'] and e['level'] == 'error' for e in logs), logs)
+        all_logs = pg.evaluate("agent.call('logs',{limit:500})")
+        preview_logs = [entry for entry in all_logs if entry.get('source') == 'preview']
+        frame_state = v.locator('body').evaluate("""() => {
+            const d = window.__browserRuntimeDiagnostics;
+            return {
+                url: location.href,
+                scriptPresent: !!document.querySelector('script[data-browser-runtime-diagnostics-v1]'),
+                diagnostics: d ? {
+                    source: d.source || null,
+                    initialized: d.initialized === true,
+                    connected: d.connected === true,
+                    posted: Number.isSafeInteger(d.posted) ? d.posted : null,
+                    bootstrapError: d.bootstrapError || null
+                } : null
+            };
+        }""")
+        has_console = any('from app' in entry.get('text', '') for entry in preview_logs)
+        has_error = any('app boom' in entry.get('text', '') and entry.get('level') == 'error' for entry in preview_logs)
+        check('IDE agent sees preview console and errors', has_console and has_error, {
+            'previewLogs': preview_logs, 'previewFrame': frame_state, 'allLogsTail': all_logs[-25:]
+        })
         run = pg.evaluate("agent.call('run',{command:'node',args:['-e','process.exit(3)']})"); check('IDE agent gets exit codes', run['exitCode'] == 3, run)
         pg.click('#dev'); pg.locator('#devpanel .dt-list').get_by_text('from app').first.wait_for(timeout=5000); check('IDE DevTools panel', True)
 except Exception as e:
