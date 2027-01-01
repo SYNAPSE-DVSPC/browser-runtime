@@ -642,9 +642,14 @@ try {
           'const replacement=link.cloneNode();url.searchParams.set("browser-runtime-hmr",String(update.sequence));replacement.href=url.href;' +
           'replacement.onload=()=>link.remove();replacement.onerror=()=>location.reload();link.after(replacement);matched++;});' +
           'if(!matched)location.reload();};port.start?.();port.postMessage({protocol:"browser-runtime/hmr",version:1,type:"ready"});});})();</script>';
-        const headEnd = body.toLowerCase().indexOf('</head>');
         const injected = diagnosticScript + bridgeScript;
-        body = headEnd >= 0 ? body.slice(0, headEnd) + injected + body.slice(headEnd) : injected + body;
+        // Run diagnostics before every application script. Appending at the end
+        // of <head> lets an earlier starter previewHook claim the global guard,
+        // preventing the full origin/session-bound instrumentation from loading.
+        const headOpening = body.match(/<head[^>]*>/i);
+        body = headOpening
+          ? body.replace(headOpening[0], headOpening[0] + injected)
+          : injected + body;
       }
       const headers = { ...result.headers };
       if (body !== result.body) { delete headers['content-length']; delete headers['content-encoding']; }

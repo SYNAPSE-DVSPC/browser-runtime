@@ -35,3 +35,10 @@ test('Vivari preview patch injects the v1 diagnostics bootstrap once and remains
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('Browser Runtime diagnostics bootstrap is injected before starter application scripts', () => {
+  const ideMain = fs.readFileSync(path.resolve('ide/main.js'), 'utf8');
+  assert.ok(ideMain.includes('const headOpening = body.match(/<head[^>]*>/i);'));
+  assert.ok(ideMain.includes('body.replace(headOpening[0], headOpening[0] + injected)'));
+  assert.ok(ideMain.includes("body.includes('data-browser-runtime-diagnostics-v1')"));
+});
