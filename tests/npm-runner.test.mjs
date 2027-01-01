@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { npmCommand } from './npm-runner.mjs';
+import { npmCommand } from '../scripts/npm-runner.mjs';
 
 test('Windows npm lifecycle invokes npm CLI through Node, not npm.cmd', () => {
   const invocation = npmCommand(['ci', '--omit=optional'], {
