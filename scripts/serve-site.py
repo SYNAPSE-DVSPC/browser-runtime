@@ -70,9 +70,12 @@ class SiteHandler(NoDirectoryListing, http.server.SimpleHTTPRequestHandler):
             return safe_join(ROOT / 'site', site_pages[route])
         if route in ('/playground', '/playground/'):
             return str(ROOT / 'playground' / 'index.html')
+        if route in ('/workspace', '/workspace/'):
+            return str(ROOT / 'build' / 'site' / 'workspace' / 'index.html')
         allowed = (
             ('/assets/', ROOT / 'site' / 'assets'),
             ('/playground/', ROOT / 'playground'),
+            ('/workspace/assets/', ROOT / 'build' / 'site' / 'workspace' / 'assets'),
             ('/docs/public/', ROOT / 'docs' / 'public'),
             ('/dist/', ROOT / 'dist'),
             ('/node_modules/monaco-editor/min/', ROOT / 'node_modules' / 'monaco-editor' / 'min'),
@@ -88,11 +91,15 @@ class SiteHandler(NoDirectoryListing, http.server.SimpleHTTPRequestHandler):
         route = urlsplit(self.path).path
         self.send_header('X-Content-Type-Options', 'nosniff')
         self.send_header('Referrer-Policy', 'strict-origin-when-cross-origin')
-        connect_sources = "'self' https://registry.npmjs.org" if route in ('/playground', '/playground/') else "'self'"
-        self.send_header('Content-Security-Policy', f"default-src 'self'; script-src 'self' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src {connect_sources}; worker-src 'self' blob: data:; frame-src http://localhost:* http://127.0.0.1:*")
+        connect_sources = "'self' https://registry.npmjs.org" if route in ('/playground', '/playground/', '/workspace', '/workspace/') else "'self'"
+        if route in ('/workspace', '/workspace/'):
+            csp = f"default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; script-src 'self' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src {connect_sources}; worker-src 'self' blob:; frame-src 'self'"
+        else:
+            csp = f"default-src 'self'; script-src 'self' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src {connect_sources}; worker-src 'self' blob: data:; frame-src http://localhost:* http://127.0.0.1:*"
+        self.send_header('Content-Security-Policy', csp)
         if route == '/' or route.endswith('.html'):
             self.send_header('Cache-Control', 'no-cache')
-        elif route.startswith('/assets/'):
+        elif route.startswith(('/assets/', '/workspace/assets/')):
             self.send_header('Cache-Control', 'public, max-age=3600')
         else:
             self.send_header('Cache-Control', 'no-cache')
@@ -125,7 +132,7 @@ class SiteHandler(NoDirectoryListing, http.server.SimpleHTTPRequestHandler):
             self.wfile.write(body)
             return
         public_pages = ('/', '/product.html', '/journey.html', '/team.html', '/security.html', '/docs.html', '/404.html')
-        allowed = route in (*public_pages, '/playground', '/playground/', '/README.md', '/ide/monaco-worker-bootstrap.js') or route.startswith(('/assets/', '/playground/', '/docs/public/', '/dist/', '/node_modules/monaco-editor/min/'))
+        allowed = route in (*public_pages, '/playground', '/playground/', '/workspace', '/workspace/', '/README.md', '/ide/monaco-worker-bootstrap.js') or route.startswith(('/assets/', '/playground/', '/workspace/assets/', '/docs/public/', '/dist/', '/node_modules/monaco-editor/min/'))
         if not allowed:
             self.send_error(404, 'Not found')
             return

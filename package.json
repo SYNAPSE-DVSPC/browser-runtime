@@ -40,8 +40,8 @@
     "test:ide-ui": "python3 tests/ide_ui.py",
     "test:ide-api": "python3 tests/ide_api_bridge.py",
     "test:detector": "npm run build && node --test tests/project-intelligence.test.mjs",
-    "site": "npm run build && python3 scripts/serve-site.py",
-    "test:site": "python3 tests/site_server.py",
+    "site": "npm run build && npm run build:site && python3 scripts/serve-site.py",
+    "test:site": "npm run build:site && python3 tests/site_server.py && python3 tests/public_workspace.py",
     "start": "node scripts/start-all.mjs",
     "start:all": "node scripts/start-all.mjs",
     "playground": "npm run site",
@@ -52,7 +52,9 @@
     "test:package-source": "python3 tests/package_source.py",
     "check:release": "node scripts/check-release.mjs",
     "check:runtime-assets": "node bin/browser-runtime-check.mjs",
-    "verify:runtime-dependencies": "node scripts/verify-runtime-dependencies.mjs"
+    "verify:runtime-dependencies": "node scripts/verify-runtime-dependencies.mjs",
+    "build:site": "node scripts/build-site.mjs",
+    "serve:production": "node scripts/serve-production.mjs"
   },
   "dependencies": {
     "sucrase": "^3.35.1",

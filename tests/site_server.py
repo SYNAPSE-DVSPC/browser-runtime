@@ -81,6 +81,9 @@ class SiteServerTests(unittest.TestCase):
             '/security.html': b'Security',
             '/docs.html': b'Developer documentation',
             '/playground/': b'Browser Runtime Playground',
+            '/workspace/': b'Workspace',
+            '/workspace/assets/workspace.js': b'Browser Runtime terminal',
+            '/workspace/assets/vs/loader.js': b'require',
             '/assets/favicon.svg': b'<svg',
             '/assets/social-card.svg': b'<svg',
             '/docs/public/OVERVIEW.md': b'What we are building',
@@ -185,6 +188,12 @@ class SiteServerTests(unittest.TestCase):
         self.assertIn("connect-src 'self'", marketing_csp)
         self.assertNotIn('registry.npmjs.org', marketing_csp)
 
+        _, _, workspace_headers = self.fetch(origin, '/workspace/')
+        workspace_csp = workspace_headers.get('Content-Security-Policy', '')
+        self.assertIn("'unsafe-eval'", workspace_csp)
+        self.assertIn('https://registry.npmjs.org', workspace_csp)
+        self.assertIn("worker-src 'self' blob:", workspace_csp)
+
     def test_app_navigation_config_and_same_origin_monaco_worker(self):
         origin = f'http://127.0.0.1:{self.site_port}'
         _, config_body, _ = self.fetch(origin, '/app-config')
@@ -200,7 +209,7 @@ class SiteServerTests(unittest.TestCase):
 
     def test_public_origin_does_not_expose_source_or_private_files(self):
         origin = f'http://127.0.0.1:{self.site_port}'
-        for path in ('/src/index.ts', '/package.json', '/.git/config', '/docs/HANDOFF.md', '/node_modules/', '/server/browser-server.mjs'):
+        for path in ('/src/index.ts', '/package.json', '/.git/config', '/docs/HANDOFF.md', '/node_modules/', '/server/browser-server.mjs', '/workspace/src/main.js', '/workspace/package.json', '/workspace/package-lock.json'):
             with self.subTest(path=path):
                 self.assert_not_exposed(origin, path)
 
