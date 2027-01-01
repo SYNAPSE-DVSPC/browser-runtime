@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
+import vm from 'node:vm';
 
 const patcher = path.resolve('scripts/patch-vivari-preview.mjs');
 
@@ -34,6 +35,95 @@ test('Vivari preview patch injects the v1 diagnostics bootstrap once and remains
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
+});
+
+
+test('Vivari preview buffers startup diagnostics until the authenticated handshake', () => {
+  const patcherSource = fs.readFileSync(patcher, 'utf8');
+  const match = patcherSource.match(/const bootstrap = String\\.raw\`([\\s\\S]*?)\`;\\n\\nconst anchor/);
+  assert.ok(match, 'the patcher must expose its injected diagnostics bootstrap');
+  const markup = match[1];
+  const script = markup.slice(markup.indexOf('>') + 1, markup.lastIndexOf('</script>'));
+
+  const listeners = new Map();
+  const messages = [];
+  const parent = { postMessage: (data, origin) => messages.push({ data, origin }) };
+  class TestXHR {
+    addEventListener() {}
+    open() {}
+    send() {}
+  }
+  const testConsole = Object.fromEntries(
+    ['debug', 'log', 'info', 'warn', 'error', 'trace', 'assert', 'table']
+      .map(method => [method, () => {}]),
+  );
+  const window = {};
+  const context = {
+    window,
+    parent,
+    location: new URL('http://127.0.0.1:5173/'),
+    URL,
+    WeakMap,
+    Array,
+    Object,
+    String,
+    Number,
+    JSON,
+    Date,
+    Reflect,
+    Error,
+    XMLHttpRequest: TestXHR,
+    console: testConsole,
+    addEventListener: (name, listener) => listeners.set(name, listener),
+  };
+
+  vm.runInNewContext(script, context, { timeout: 1_000 });
+  const state = window.__browserRuntimeDiagnostics;
+  assert.equal(state.initialized, true);
+  assert.equal(state.connected, false);
+
+  context.console.log('startup from app');
+  listeners.get('error')?.({
+    target: window,
+    message: 'startup app error',
+    error: new Error('startup app error'),
+  });
+  assert.equal(state.consoleCalls, 1);
+  assert.equal(state.errorEvents, 1);
+  assert.equal(state.pending, 2);
+  assert.equal(state.posted, 0);
+  assert.equal(messages.length, 0, 'startup diagnostics must not post before authentication');
+
+  const session = '12345678-1234-1234-1234-123456789abc';
+  const handshake = {
+    type: 'browser-runtime-diagnostics-handshake',
+    version: 1,
+    session,
+  };
+  listeners.get('message')?.({
+    source: {},
+    origin: 'http://127.0.0.1:8080',
+    data: handshake,
+  });
+  assert.equal(state.connected, false, 'a different source window cannot authenticate the channel');
+  assert.equal(state.pending, 2);
+  assert.equal(messages.length, 0);
+
+  const parentOrigin = 'http://127.0.0.1:8080';
+  listeners.get('message')?.({ source: parent, origin: parentOrigin, data: handshake });
+  assert.equal(state.connected, true);
+  assert.equal(state.pending, 0);
+  assert.equal(state.posted, 3, 'two queued diagnostics and one connection event must be delivered');
+
+  const delivered = messages.map(({ data, origin }) => {
+    assert.equal(origin, parentOrigin, 'diagnostics must target only the authenticated parent origin');
+    assert.equal(data.session, session, 'queued events must be bound to the authenticated session');
+    return data;
+  });
+  assert.ok(delivered.some(event => event.message === 'startup from app' && event.level === 'log'));
+  assert.ok(delivered.some(event => event.message === 'startup app error' && event.level === 'error'));
+  assert.ok(delivered.some(event => event.message === 'Vivari preview diagnostic channel connected'));
+  assert.ok(!messages.some(({ origin }) => origin === '*'), 'wildcard postMessage is forbidden');
 });
 
 test('Vivari setup patches the canonical worker before mirroring the preview worker', () => {
