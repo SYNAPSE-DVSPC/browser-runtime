@@ -123,7 +123,7 @@ test('Vivari preview buffers startup diagnostics until the authenticated handsha
     assert.equal(data.session, session, 'queued events must be bound to the authenticated session');
     return data;
   });
-  assert.ok(delivered.some(event => event.message === 'Browser diagnostics installed' && event.category === 'lifecycle'));
+  assert.ok(delivered.some(event => event.message === 'Vivari browser diagnostics installed' && event.category === 'lifecycle'));
   assert.ok(delivered.some(event => event.message === 'startup from app' && event.level === 'log'));
   assert.ok(delivered.some(event => event.message === 'startup app error' && event.level === 'error'));
   assert.ok(delivered.some(event => event.message === 'Vivari preview diagnostic channel connected'));
