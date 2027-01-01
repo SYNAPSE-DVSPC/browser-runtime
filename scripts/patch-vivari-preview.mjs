@@ -14,7 +14,8 @@ if (source.includes(marker)) {
 const bootstrap = String.raw`<script data-browser-runtime-diagnostics-v1>(function(){
   try {
     if (window.__browserRuntimeDiagnostics) return;
-    Object.defineProperty(window, '__browserRuntimeDiagnostics', { value: { source: 'vivari-preview' } });
+    var diagnosticState = { source: 'preview', initialized: false, connected: false, posted: 0, bootstrapError: null };
+    Object.defineProperty(window, '__browserRuntimeDiagnostics', { value: diagnosticState });
     var targetOrigin = '', session = '', sequence = 0;
     function redact(value) {
       return String(value == null ? '' : value)
@@ -55,7 +56,7 @@ const bootstrap = String.raw`<script data-browser-runtime-diagnostics-v1>(functi
         var payload = {
           type: 'browser-runtime-diagnostic', version: 1, session: session,
           id: 'vivari-' + (++sequence), at: Date.now(), level: level, category: category,
-          source: 'vivari-preview', message: redact(message).slice(0, 4000),
+          source: 'preview', message: redact(message).slice(0, 4000),
           url: safeUrl(location.href)
         };
         if (extra) Object.keys(extra).forEach(function(key) { payload[key] = extra[key]; });
@@ -65,6 +66,7 @@ const bootstrap = String.raw`<script data-browser-runtime-diagnostics-v1>(functi
           payload.message = payload.message.slice(0, 2000);
         }
         parent.postMessage(payload, targetOrigin);
+        diagnosticState.posted++;
       } catch (_) { /* logging must never change app behavior */ }
     }
     addEventListener('message', function(event) {
@@ -75,6 +77,7 @@ const bootstrap = String.raw`<script data-browser-runtime-diagnostics-v1>(functi
           !/^[a-z0-9._-]{8,128}$/i.test(data.session)) return;
       targetOrigin = event.origin;
       session = data.session;
+      diagnosticState.connected = true;
       send('info', 'lifecycle', 'Vivari preview diagnostic channel connected');
     });
     ['debug', 'log', 'info', 'warn', 'error', 'trace', 'assert', 'table'].forEach(function(method) {
@@ -160,8 +163,12 @@ const bootstrap = String.raw`<script data-browser-runtime-diagnostics-v1>(functi
       }, { once: true });
       return Reflect.apply(xhrSend, this, arguments);
     };
+    diagnosticState.initialized = true;
     send('info', 'lifecycle', 'Vivari browser diagnostics installed');
-  } catch (_) { /* optional diagnostics are never allowed to break preview startup */ }
+  } catch (error) {
+    try { if (diagnosticState) diagnosticState.bootstrapError = error && error.name ? String(error.name).slice(0, 80) : 'InitializationError'; } catch (_) {}
+    /* optional diagnostics are never allowed to break preview startup */
+  }
 })();</script>`;
 
 const anchor = '  const tag =\n    flag +\n';
