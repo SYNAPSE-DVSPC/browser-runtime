@@ -138,6 +138,6 @@
     "ws": "^8.23.4"
   },
   "bin": {
-    "browser-runtime-check": "./bin/browser-runtime-check.mjs"
+    "browser-runtime-check": "bin/browser-runtime-check.mjs"
   }
 }
