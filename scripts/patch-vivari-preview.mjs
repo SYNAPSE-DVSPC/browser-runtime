@@ -14,9 +14,10 @@ if (source.includes(marker)) {
 const bootstrap = String.raw`<script data-browser-runtime-diagnostics-v1>(function(){
   try {
     if (window.__browserRuntimeDiagnostics) return;
-    var diagnosticState = { source: 'preview', initialized: false, connected: false, posted: 0, consoleCalls: 0, errorEvents: 0, wrappedConsole: [], bootstrapError: null };
+    var diagnosticState = { source: 'preview', initialized: false, connected: false, posted: 0, pending: 0, preHandshakeDropped: 0, consoleCalls: 0, errorEvents: 0, wrappedConsole: [], bootstrapError: null };
     Object.defineProperty(window, '__browserRuntimeDiagnostics', { value: diagnosticState });
     var targetOrigin = '', session = '', sequence = 0;
+    var pendingDiagnostics = [], maxPendingDiagnostics = 100;
     function redact(value) {
       return String(value == null ? '' : value)
         .replace(/\b((?:api[_-]?key|access[_-]?token|refresh[_-]?token|token|password|passwd|secret|client[_-]?secret|authorization)\s*[:=]\s*)[^\s,;]+/gi, '$1[redacted]')
@@ -50,11 +51,26 @@ const bootstrap = String.raw`<script data-browser-runtime-diagnostics-v1>(functi
       } catch (_) { return '[unavailable]'; }
       return redact(value).slice(0, 1000);
     }
+    function deliver(payload) {
+      if (!targetOrigin || !session) {
+        if (pendingDiagnostics.length >= maxPendingDiagnostics) {
+          pendingDiagnostics.shift();
+          diagnosticState.preHandshakeDropped++;
+        }
+        pendingDiagnostics.push(payload);
+        diagnosticState.pending = pendingDiagnostics.length;
+        return;
+      }
+      try {
+        payload.session = session;
+        parent.postMessage(payload, targetOrigin);
+        diagnosticState.posted++;
+      } catch (_) { /* logging must never change app behavior */ }
+    }
     function send(level, category, message, extra) {
-      if (!targetOrigin || !session) return;
       try {
         var payload = {
-          type: 'browser-runtime-diagnostic', version: 1, session: session,
+          type: 'browser-runtime-diagnostic', version: 1,
           id: 'vivari-' + (++sequence), at: Date.now(), level: level, category: category,
           source: 'preview', message: redact(message).slice(0, 4000),
           url: safeUrl(location.href)
@@ -65,8 +81,7 @@ const bootstrap = String.raw`<script data-browser-runtime-diagnostics-v1>(functi
           payload.details = '[details omitted]';
           payload.message = payload.message.slice(0, 2000);
         }
-        parent.postMessage(payload, targetOrigin);
-        diagnosticState.posted++;
+        deliver(payload);
       } catch (_) { /* logging must never change app behavior */ }
     }
     addEventListener('message', function(event) {
@@ -78,6 +93,14 @@ const bootstrap = String.raw`<script data-browser-runtime-diagnostics-v1>(functi
       targetOrigin = event.origin;
       session = data.session;
       diagnosticState.connected = true;
+      var queuedDiagnostics = pendingDiagnostics.splice(0);
+      diagnosticState.pending = 0;
+      queuedDiagnostics.forEach(deliver);
+      if (diagnosticState.preHandshakeDropped) {
+        send('warn', 'lifecycle', 'Some startup diagnostics were dropped before the IDE connected', {
+          details: { dropped: diagnosticState.preHandshakeDropped }
+        });
+      }
       send('info', 'lifecycle', 'Vivari preview diagnostic channel connected');
     });
     ['debug', 'log', 'info', 'warn', 'error', 'trace', 'assert', 'table'].forEach(function(method) {
