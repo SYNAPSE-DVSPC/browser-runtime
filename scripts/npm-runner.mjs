@@ -11,7 +11,7 @@ export function npmCommand(args, {
   // scripts. Invoking that CLI via Node avoids trying to spawn npm.cmd directly,
   // which fails with EINVAL on Windows when shell mode is disabled.
   const npmCli = env.npm_execpath;
-  if (npmCli && /\\.(?:c?js|mjs)$/i.test(npmCli)) {
+  if (npmCli && /\.(?:c?js|mjs)$/i.test(npmCli)) {
     return {
       command: env.npm_node_execpath || execPath,
       args: [npmCli, ...args],
