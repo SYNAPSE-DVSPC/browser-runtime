@@ -36,6 +36,21 @@ test('Vivari preview patch injects the v1 diagnostics bootstrap once and remains
   }
 });
 
+test('Vivari setup patches the canonical worker before mirroring the preview worker', () => {
+  const setup = fs.readFileSync(path.resolve('scripts/setup-vivari.sh'), 'utf8');
+  const server = fs.readFileSync(path.resolve('ide/serve.py'), 'utf8');
+  const canonicalResolver = server.indexOf("os.path.join(ROOT, '.vivari', 'sw.js')");
+  const previewResolver = server.indexOf("os.path.join(ROOT, '.vivari', 'preview', 'sw.js')");
+  const canonicalPatch = setup.indexOf('node ../scripts/patch-vivari-preview.mjs ./sw.js');
+  const previewMirror = setup.indexOf('cp -f sw.js preview/sw.js');
+  assert.ok(canonicalResolver >= 0 && previewResolver > canonicalResolver,
+    'the IDE serves .vivari/sw.js before the preview fallback');
+  assert.ok(canonicalPatch >= 0 && previewMirror > canonicalPatch,
+    'the worker served by the IDE must be patched before its preview copy is made');
+  assert.ok(!setup.includes('patch-vivari-preview.mjs preview/sw.js'),
+    'do not patch only the non-canonical fallback copy');
+});
+
 test('Browser Runtime diagnostics bootstrap is injected before starter application scripts', () => {
   const ideMain = fs.readFileSync(path.resolve('ide/main.js'), 'utf8');
   assert.ok(ideMain.includes('const headOpening = body.match(/<head[^>]*>/i);'));
