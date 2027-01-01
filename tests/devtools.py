@@ -140,6 +140,9 @@ try:
                     initialized: d.initialized === true,
                     connected: d.connected === true,
                     posted: Number.isSafeInteger(d.posted) ? d.posted : null,
+                    consoleCalls: Number.isSafeInteger(d.consoleCalls) ? d.consoleCalls : null,
+                    errorEvents: Number.isSafeInteger(d.errorEvents) ? d.errorEvents : null,
+                    wrappedConsole: Array.isArray(d.wrappedConsole) ? d.wrappedConsole : [],
                     bootstrapError: d.bootstrapError || null
                 } : null
             };
