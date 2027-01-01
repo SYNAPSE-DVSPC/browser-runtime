@@ -15,7 +15,7 @@ if (pkg.license !== 'MIT') errors.push('Package license must be MIT.');
 if (pkg.engines?.node !== '>=22') errors.push('Node engine must be >=22 (Node 20 is end-of-life).');
 if (pkg.author !== 'GC (@gc-ed-ship)') errors.push('Package author must identify GC via https://github.com/gc-ed-ship.');
 if (pkg.repository?.type !== 'git' || pkg.repository?.url !== expectedRepository) errors.push('Canonical Git repository metadata is missing or incorrect.');
-const expectedHomepage = 'https://browser-runtime.udoedimek3.workers.dev/';
+const expectedHomepage = 'https://browser-runtime-nu.vercel.app/';
 if (pkg.homepage !== expectedHomepage) errors.push(`Package homepage must point to the public website (${expectedHomepage}).`);
 if (pkg.bugs?.url !== 'https://github.com/SYNAPSE-DVSPC/browser-runtime/issues') errors.push('Canonical issue tracker URL is missing or incorrect.');
 if (lock.name !== pkg.name || lock.version !== pkg.version) errors.push('package-lock.json top-level name/version does not match package.json.');

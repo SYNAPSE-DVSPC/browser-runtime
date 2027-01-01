@@ -119,7 +119,7 @@
     "type": "git",
     "url": "git+https://github.com/SYNAPSE-DVSPC/browser-runtime.git"
   },
-  "homepage": "https://browser-runtime.udoedimek3.workers.dev/",
+  "homepage": "https://browser-runtime-nu.vercel.app/",
   "bugs": {
     "url": "https://github.com/SYNAPSE-DVSPC/browser-runtime/issues"
   },

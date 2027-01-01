@@ -4,7 +4,7 @@
 
 **Maintained by [GC](https://github.com/gc-ed-ship) · [SYNAPSE-DVSPC](https://github.com/SYNAPSE-DVSPC)**
 
-**Website:** [https://browser-runtime.udoedimek3.workers.dev](https://browser-runtime.udoedimek3.workers.dev/)
+**Website:** [https://browser-runtime-nu.vercel.app](https://browser-runtime-nu.vercel.app/)
 
 <p align="center"><strong>Browser-first developer infrastructure · Pre-1.0 · Experimental</strong></p>
 
@@ -31,7 +31,7 @@ Browser Runtime combines four surfaces:
 - **First-party playground and IDE** — explore and run supported browser-native starter projects without requiring Vivari. Use the IDE's Browser Runtime mode for its bounded worker execution or select Vivari VM for richer shell and framework workflows.
 - **Operator + agent tooling** — file search, read/write/import, create/delete, command execution, project analysis, runtime inspection, logs, diagnostics and checkpoints through one validated tool registry.
 
-The [public website](https://browser-runtime.udoedimek3.workers.dev/) is a standalone static site rooted at `site/`, with its own homepage, product pages, assets and security headers. It deploys independently and is intentionally excluded from the npm tarball. The first-party playground remains in `playground/`.
+The [public website](https://browser-runtime-nu.vercel.app/) is a standalone static site rooted at `site/`, with its own homepage, product pages, assets and security headers. It deploys independently and is intentionally excluded from the npm tarball. The first-party playground remains in `playground/`.
 
 ## Quick start
 
@@ -248,7 +248,7 @@ Browser integration tests require Python Playwright and Chromium; Vivari tests r
 
 The project is trying to prove that development runtimes can become composable infrastructure: projects can be understood safely, matched to the smallest suitable execution environment, controlled by both people and agents, and verified with reproducible evidence. The first-party browser playground is the first proof point; optional VM and future remote adapters cover work that cannot responsibly run inside a browser worker.
 
-Browser Runtime is led by **[GC (`gc-ed-ship`)](https://github.com/gc-ed-ship)** and maintained in the **[SYNAPSE-DVSPC GitHub organization](https://github.com/SYNAPSE-DVSPC)**. The organization hosts the project repository; individual contributors and maintainers will be credited by name and role with their consent. Follow the [public website](https://browser-runtime.udoedimek3.workers.dev/) for the engineering journey, product story and team information.
+Browser Runtime is led by **[GC (`gc-ed-ship`)](https://github.com/gc-ed-ship)** and maintained in the **[SYNAPSE-DVSPC GitHub organization](https://github.com/SYNAPSE-DVSPC)**. The organization hosts the project repository; individual contributors and maintainers will be credited by name and role with their consent. Follow the [public website](https://browser-runtime-nu.vercel.app/) for the engineering journey, product story and team information.
 
 ## Release status
 

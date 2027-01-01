@@ -352,7 +352,7 @@ class SiteServerTests(unittest.TestCase):
         self.assertNotIn('site', package['files'])
         self.assertNotIn('index.html', package['files'])
         self.assertEqual(package['name'], '@gc_synapse/browser-runtime')
-        public_url = 'https://browser-runtime.udoedimek3.workers.dev'
+        public_url = 'https://browser-runtime-nu.vercel.app'
         self.assertEqual(package['homepage'], public_url + '/')
         release_check = (ROOT / 'scripts' / 'check-release.mjs').read_text(encoding='utf-8')
         self.assertIn("const expectedHomepage = '" + public_url + "/'", release_check)
@@ -371,6 +371,9 @@ class SiteServerTests(unittest.TestCase):
         for filename in ('index.html', 'product.html', 'journey.html', 'team.html', 'security.html', 'docs.html'):
             content = (ROOT / 'site' / filename).read_text(encoding='utf-8')
             self.assertNotIn('https://github.com/SYNAPSE-DVSPC/browser-runtime', content, filename)
+        team_page = (ROOT / 'site' / 'team.html').read_text(encoding='utf-8')
+        self.assertIn('mailto:udoedimek3@gmail.com', team_page)
+        self.assertIn('udoedimek3@gmail.com', team_page)
         docs_page = (ROOT / 'site' / 'docs.html').read_text(encoding='utf-8')
         self.assertIn('https://unpkg.com/@gc_synapse/browser-runtime@beta/docs/public/', docs_page)
         self.assertIn('https://www.npmjs.com/package/@gc_synapse%2Fbrowser-runtime', docs_page)

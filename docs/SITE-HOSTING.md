@@ -1,8 +1,8 @@
 # Public website hosting
 
-The Browser Runtime public website is live at **[https://browser-runtime.udoedimek3.workers.dev/](https://browser-runtime.udoedimek3.workers.dev/)**. Its source is a separate static deployment rooted at **site/**. It does not require the SDK build, Node.js, a package install, a database or server-side secrets.
+The Browser Runtime public website is live on Vercel at **[https://browser-runtime-nu.vercel.app/](https://browser-runtime-nu.vercel.app/)**. Vercel builds the standalone site from this repository using `vercel.json` and `npm run build:site`; the public output is `build/site/`. The website is independent of the npm SDK release and does not require a database or server-side secrets.
 
-## Optional free static-hosting alternative: Cloudflare Pages
+## Optional alternative host: Cloudflare Pages
 
 Create a Pages project from the existing SYNAPSE-DVSPC/browser-runtime GitHub repository. The repository is private, so authorize Cloudflare's GitHub integration to access that repository. Visitors only receive the static files from site/; they do not need GitHub access. Cloudflare Pages supports GitHub-connected deployments and monorepo root directories, so the SDK repository can remain on main while the website is deployed independently.
 
@@ -48,7 +48,7 @@ The site/_headers file carries the public website's security and cache headers. 
 - The SDK CI package verifier rejects any accidental inclusion of site/ or the old root index.html.
 - The local development launcher still serves the public website from the source checkout and serves the Playground separately at /playground/.
 - The hosted Playground is not part of this website deployment yet. Current calls to action lead to the public scoped npm package instead of linking visitors to private repository source. When the Playground receives its own deployment, update the CTA targets to that public URL.
-- The npm package homepage metadata now points to the live public website at https://browser-runtime.udoedimek3.workers.dev/. If the deployment URL or custom domain changes, update package.json, README.md, this guide and the canonical/og:url values in the site pages together.
+- The npm package homepage metadata points to the live Vercel website at https://browser-runtime-nu.vercel.app/. If the deployment URL or custom domain changes, update package.json, README.md, this guide, scripts/check-release.mjs, tests/site_server.py and the canonical/og:url values in the site pages together.
 
 ## References
 

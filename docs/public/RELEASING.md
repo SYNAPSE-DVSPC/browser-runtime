@@ -7,7 +7,7 @@ Browser Runtime is pre-1.0. At the last registry check on 2026-12-31, npm listed
 For source changes and release commits, follow the existing `main`-branch workflow in [GitHub setup](../GITHUB-SETUP.md). The repository is already established; do not initialize a new repository or replace its history.
 
 - npm package: `@gc_synapse/browser-runtime`
-- Public website: https://browser-runtime.udoedimek3.workers.dev/
+- Public website: https://browser-runtime-nu.vercel.app/
 - Canonical repository: https://github.com/SYNAPSE-DVSPC/browser-runtime
 - Repository organization: [SYNAPSE-DVSPC](https://github.com/SYNAPSE-DVSPC)
 - Project lead / npm author metadata: [GC (`gc-ed-ship`)](https://github.com/gc-ed-ship)
@@ -55,7 +55,7 @@ GitHub Actions runs the core gate on supported Node LTS versions, the blocking b
 
 ## Independent public website
 
-The live marketing website is [https://browser-runtime.udoedimek3.workers.dev/](https://browser-runtime.udoedimek3.workers.dev/). Its source is a standalone static deployment rooted at `site/`. It is not distributed inside the SDK npm tarball and does not share the SDK release cadence. See [the hosting guide](../SITE-HOSTING.md) for the free Cloudflare Pages deployment configuration.
+The live marketing website is [https://browser-runtime-nu.vercel.app/](https://browser-runtime-nu.vercel.app/). Its source is a standalone static deployment rooted at `site/`. It is not distributed inside the SDK npm tarball and does not share the SDK release cadence. The production deployment is hosted on Vercel; see [the site hosting guide](../SITE-HOSTING.md) for the deployment configuration and optional alternate-host instructions.
 
 ## npm publication
 
