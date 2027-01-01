@@ -1,6 +1,6 @@
 # Release checklist
 
-Browser Runtime is pre-1.0. At the last registry check on 2026-12-31, npm listed version 0.5.7, with both latest and beta dist-tags pointing to 0.5.7. The current source candidate is 0.5.9; a GitHub source push does not publish it or change npm dist-tags. Registry tags are mutable; verify them again immediately before and after publication. Publishing to GitHub or creating a source archive does not publish the npm package.
+Browser Runtime is pre-1.0. At the last confirmed registry check on 2026-12-31, npm listed version 0.5.7, with both `latest` and `beta` pointing to 0.5.7. The current source candidate is 0.5.9; its publication has not been confirmed. A GitHub source push does not publish it or change npm dist-tags. Registry tags are mutable; verify them immediately before and after publication. An npm `E404` during publish can mean the package is not found or the authenticated account lacks permission; re-authenticate, check `npm whoami` and confirm package ownership/access before retrying.
 
 ## Project identity
 
@@ -20,7 +20,7 @@ For source changes and release commits, follow the existing `main`-branch workfl
 2. Check whether the target version already exists: npm view @gc_synapse/browser-runtime@0.5.9 version. If it exists, do not overwrite it or reuse the version; inspect the registry and choose a new version.
 3. Confirm package metadata with `npm run check:release` and run `npm audit --audit-level=moderate`; resolve any moderate, high or critical findings before publication.
 4. Run the mandatory clean-install and release gate below. Do not treat unavailable dependencies, browsers or external services as passing.
-5. Review the separate non-blocking template-conformance report for the exact commit. On source commit e70f88b, 18/19 fixtures passed. Preact alone failed: Vite reported ready and HMR activity, but the preview frame remained blank until timeout; console errors, page errors and failed requests were empty. Record this as an unresolved Preact conformance failure, not a passed fixture or an established product-wide failure.
+5. Review the separate non-blocking template-conformance report for the exact commit. On release-candidate commit `da7b730`, 18/19 fixtures passed. Preact alone failed: Vite reported ready and emitted an HMR update, but the preview remained blank until the 45-second assertion timeout; console errors, page errors and failed requests were empty. Record this as an unresolved fixture-specific Preact conformance failure, not a passed fixture or an established product-wide failure. See [workflow run 53091522681](https://github.com/SYNAPSE-DVSPC/browser-runtime/actions/runs/53091522681).
 6. Inspect `npm pack --dry-run --json` and the actual tarball produced by `npm pack`. Confirm only intended runtime files, declarations, documentation and licenses are included.
 7. Review the security boundary and all third-party licenses. The browser worker is not a hostile-code sandbox.
 8. Confirm the public marketing website is deployed separately from `site/`; the website is intentionally excluded from the npm SDK tarball. See [the site hosting guide](../SITE-HOSTING.md).
@@ -40,12 +40,12 @@ npm run typecheck
 npm run check:runtime-assets
 npm run test:release
 npm run verify:pack
-npm publish --dry-run --access public --tag beta
+npm publish --dry-run --access public --tag latest
 ```
 
 `test:release` is the mandatory release gate. The 0.5.9 regression suite is included in npm test and runs independently with npm run test:regressions-059. It runs the core runtime, browser/IDE/language/Python/remote-browser/agent, Runtime Intelligence, public-site/preview security, Vivari adapter checks, installed asset audit and full optional-feature consumer verification. It intentionally does not make experimental template conformance a publication blocker.
 
-The test:templates command runs the experimental template battery as a separate non-blocking conformance job. On source commit e70f88b, React, Vue, Svelte, Solid, Lit, Express, Express-SQLite, Fastify, Koa, Hono, GraphQL, Socket.IO, Python, SQLite, PostgreSQL, Lua, Ruby and Prolog passed. Preact timed out with a blank preview despite Vite ready/HMR activity and no console/page/failed-request diagnostics. Keep the Preact result visible as unresolved; a passing bundled starter remains limited to its tested fixture and does not imply arbitrary-project compatibility.
+The `test:templates` command runs the experimental template battery as a separate non-blocking conformance job. On release-candidate commit `da7b730`, React, Vue, Svelte, Solid, Lit, Express, Express-SQLite, Fastify, Koa, Hono, GraphQL, Socket.IO, Python, SQLite, PostgreSQL, Lua, Ruby and Prolog passed (18/19 fixtures). Preact timed out after 45 seconds with a blank preview even though Vite reported ready and emitted an HMR update; console errors, page errors and failed requests were empty. Keep this Preact result visible as unresolved; a passing bundled starter remains limited to its tested fixture and does not imply arbitrary-project compatibility.
 
 A missing browser or runtime prerequisite in a mandatory test must be recorded as blocked, not passed.
 
@@ -59,13 +59,14 @@ The live marketing website is [https://browser-runtime-nu.vercel.app/](https://b
 
 ## npm publication
 
-After the mandatory release gate passes, both core-only and full optional-feature consumer installs are verified, the tarball is inspected, the template-test discrepancy is reviewed and the package namespace is confirmed, publish from the authorized npm maintainer account. Publish under the `beta` dist-tag so it does not become the default `latest` release:
+After the mandatory release gate passes, both core-only and full optional-feature consumer installs are verified, the tarball is inspected, the template-test discrepancy is reviewed and the package namespace is confirmed, publish from the authorized npm maintainer account. The current 0.5.9 release instruction intentionally promotes this version to npm's default `latest` dist-tag:
 
 ```sh
-npm publish --access public --tag beta
+npm whoami --registry=https://registry.npmjs.org/
+npm publish --access public --tag latest
 ```
 
-Consumers install this pre-1.0 candidate with `npm install @gc_synapse/browser-runtime@beta`. Publication is a deliberate maintainer action. No npm token is stored in this repository, and the CI workflow does not publish automatically. Confirm the package namespace, owner and version availability before publication. After publication, verify the exact version and both npm dist-tags with `npm view @gc_synapse/browser-runtime dist-tags versions --json`; registry tags are mutable and must not be inferred from the source branch.
+This makes the new version the default for `npm install @gc_synapse/browser-runtime`. Use the `beta` tag only for a deliberately staged pre-release; do not describe a `beta` publish as a `latest` release. Publication is a deliberate maintainer action. No npm token is stored in this repository, and the CI workflow does not publish automatically. Confirm the package namespace, owner, account permission and version availability before publication. After publication, verify the exact version and dist-tags with `npm view @gc_synapse/browser-runtime dist-tags versions --json`; registry tags are mutable and must not be inferred from the source branch.
 
 ## GitHub release
 

@@ -29,7 +29,7 @@ By default, Cloudflare Pages starts a build for any repository change. After cre
 
 This makes the marketing-site project rebuild only when files under `site/` change. SDK-only changes elsewhere in the repository will not trigger a public website deployment.
 
-The documentation cards resolve files under docs/public/ through the @beta UNPKG dist-tag. This follows the SDK beta after publication without requiring a separate static-site release. Keep the same @beta reference in site/docs.html, site/security.html, site/team.html and tests/site_server.py; do not change it to a version that has not been published.
+The documentation cards link to GitHub's rendered Markdown pages under `docs/public/` on the repository's `main` branch. This keeps the public docs readable and current independently of npm publication or mutable `latest`/`beta` dist-tags. Keep these canonical links synchronized in `site/docs.html`, `site/security.html`, `site/team.html` and `tests/site_server.py`. The npm package remains a separate install/distribution channel; its docs are available inside each published tarball.
 
 ### Setup
 

@@ -38,7 +38,7 @@ The [public website](https://browser-runtime-nu.vercel.app/) is a standalone sta
 Install the published SDK:
 
 ```sh
-npm install @gc_synapse/browser-runtime@beta
+npm install @gc_synapse/browser-runtime
 ```
 
 For source development before publication, clone [the SYNAPSE-DVSPC repository](https://github.com/SYNAPSE-DVSPC/browser-runtime) and follow the contributor setup below.
@@ -76,6 +76,8 @@ A normal npm install includes the SDK's optional feature dependencies by default
 | Remote browser | Playwright and ws |
 
 These packages are declared as `optionalDependencies`: npm installs them by default but can continue when a platform-specific optional package cannot be installed. To intentionally install only the lightweight core, use `npm install --omit=optional @gc_synapse/browser-runtime`; to restore optional features, use `npm install --include=optional @gc_synapse/browser-runtime`.
+
+The unqualified install follows npm's `latest` dist-tag. Check [Release status](#release-status) before assuming the repository's source version is already published.
 
 After installation, run:
 
@@ -214,7 +216,7 @@ The conformance lab records `pass`, `fail`, `blocked` and `not run` independentl
 
 The bundled React and Vue starter projects in the IDE's **Browser Runtime** mode have been manually verified in a real browser: both render and their starter interactions work. This confirms those first-party starter paths; it is not a claim that arbitrary React/Vue projects, every package, or every Vite configuration is compatible with the constrained worker runtime.
 
-In the GitHub Actions experimental template run for source commit e70f88b, React and Vue passed along with 16 other fixtures. The only failure was Preact: Vite reported ready and emitted an HMR update, but the preview frame remained blank until the harness timed out; console errors, page errors and failed requests were empty. This job is explicitly non-blocking, but the Preact result remains an unresolved conformance failure. These results apply only to the listed fixtures, not arbitrary projects using those frameworks.
+In the 0.5.9 release-candidate workflow for source commit `da7b730` ([run 53091522681](https://github.com/SYNAPSE-DVSPC/browser-runtime/actions/runs/53091522681)), 18 of 19 experimental template fixtures passed. Preact was the only failure: Vite reported ready and emitted an HMR update, but the preview stayed blank until the 45-second assertion timed out; console errors, page errors and failed requests were empty. This job is explicitly non-blocking. The result is specific to the listed fixtures and does not establish arbitrary-project compatibility.
 
 ## Security model
 
@@ -252,7 +254,7 @@ Browser Runtime is led by **[GC (`gc-ed-ship`)](https://github.com/gc-ed-ship)**
 
 ## Release status
 
-The source package version is 0.5.9. npm publication and dist-tags are separate registry state: a GitHub source push does not publish a package or create a release tag. Before publishing 0.5.9, run the mandatory release gate and npm audit (moderate or higher must fail), verify both core-only and full optional-dependency consumer installs, review browser/framework conformance evidence, inspect the final tarball, confirm GitHub CI is green for the exact release commit, and publish only from an authorized maintainer account. After publication, verify the version and dist-tags directly with npm. Public APIs may change before 1.0.
+The source package version is 0.5.9; npm publication and dist-tags are separate registry state. A GitHub source push does not publish a package or create a release tag, and 0.5.9 must not be described as published until npm confirms it. The release-candidate workflow for `da7b730` passed the Node 22/24/26 core jobs and the blocking browser/IDE/Vivari release-integration job; the separate non-blocking template job passed 18/19 fixtures, with Preact's blank preview still unresolved. Review [the exact CI run](https://github.com/SYNAPSE-DVSPC/browser-runtime/actions/runs/53091522681), run the mandatory release gate and npm audit, inspect the tarball, confirm publisher permissions, and verify the version and dist-tags directly with npm after publication. Public APIs may change before 1.0.
 
 ## License
 

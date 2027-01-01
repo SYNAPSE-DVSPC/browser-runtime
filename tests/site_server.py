@@ -368,14 +368,24 @@ class SiteServerTests(unittest.TestCase):
             self.assertNotIn('/site/', content, filename)
             self.assertNotIn('href="/playground/"', content, filename)
             self.assertNotIn('href="/docs/public/', content, filename)
-        for filename in ('index.html', 'product.html', 'journey.html', 'team.html', 'security.html', 'docs.html'):
+        for filename in ('index.html', 'product.html', 'journey.html'):
             content = (ROOT / 'site' / filename).read_text(encoding='utf-8')
             self.assertNotIn('https://github.com/SYNAPSE-DVSPC/browser-runtime', content, filename)
         team_page = (ROOT / 'site' / 'team.html').read_text(encoding='utf-8')
         self.assertIn('mailto:udoedimek3@gmail.com', team_page)
         self.assertIn('udoedimek3@gmail.com', team_page)
+        docs_prefix = 'https://github.com/SYNAPSE-DVSPC/browser-runtime/blob/main/docs/public/'
         docs_page = (ROOT / 'site' / 'docs.html').read_text(encoding='utf-8')
-        self.assertIn('https://unpkg.com/@gc_synapse/browser-runtime@beta/docs/public/', docs_page)
+        for filename in ('OVERVIEW.md', 'CONTRIBUTING.md', 'API.md', 'PROJECT_INTELLIGENCE.md', 'LANGUAGES.md', 'DEVTOOLS.md', 'SECURITY.md', 'FASTAPI_SIDECAR.md', 'RELEASING.md'):
+            self.assertIn(docs_prefix + filename, docs_page)
+        security_page = (ROOT / 'site' / 'security.html').read_text(encoding='utf-8')
+        self.assertIn(docs_prefix + 'SECURITY.md', security_page)
+        team_page = (ROOT / 'site' / 'team.html').read_text(encoding='utf-8')
+        self.assertIn(docs_prefix + 'CONTRIBUTING.md', team_page)
+        for filename in ('docs.html', 'security.html', 'team.html'):
+            content = (ROOT / 'site' / filename).read_text(encoding='utf-8')
+            self.assertNotIn('@beta', content, filename)
+            self.assertNotIn('https://unpkg.com/@gc_synapse/browser-runtime', content, filename)
         self.assertIn('https://www.npmjs.com/package/@gc_synapse%2Fbrowser-runtime', docs_page)
         headers = (ROOT / 'site' / '_headers').read_text(encoding='utf-8')
         self.assertIn('Content-Security-Policy:', headers)

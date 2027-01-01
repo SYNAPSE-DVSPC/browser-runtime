@@ -28,4 +28,4 @@ The mini browser is a navigation surface for local preview ports supplied by Viv
 
 ## Verification status
 
-Core unit tests and project/site tooling checks have passed for the 0.5.8 source implementation. Browser-served language/framework integration and the full browser/Vivari matrix must be judged from GitHub Actions evidence for the exact commit. A test blocked by unavailable prerequisites is not a pass; historical Chromium results for earlier fixtures do not substitute for 0.5.8 release evidence.
+For the 0.5.9 release-candidate source commit `da7b730`, GitHub Actions passed the core checks on Node 22, 24 and 26 and the blocking browser/IDE/Vivari release-integration job. The separate non-blocking template job passed 18/19 fixtures; Preact alone timed out with a blank preview after Vite reported ready and emitted an HMR update, with no console errors, page errors or failed requests. See [the exact workflow run](https://github.com/SYNAPSE-DVSPC/browser-runtime/actions/runs/53091522681). These results apply to the listed fixtures and that commit only. A test blocked by unavailable prerequisites is not a pass.
