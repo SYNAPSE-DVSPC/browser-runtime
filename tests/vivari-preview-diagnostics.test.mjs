@@ -40,7 +40,12 @@ test('Vivari preview patch injects the v1 diagnostics bootstrap once and remains
 
 test('Vivari preview buffers startup diagnostics until the authenticated handshake', () => {
   const patcherSource = fs.readFileSync(patcher, 'utf8');
-  const marker = 'const bootstrap = String.raw`';\n  const start = patcherSource.indexOf(marker);\n  const bodyStart = start + marker.length;\n  const end = patcherSource.indexOf('`;\\n\\nconst anchor', bodyStart);\n  assert.ok(start >= 0 && end > bodyStart, 'the patcher must expose its injected diagnostics bootstrap');\n  const markup = patcherSource.slice(bodyStart, end);
+  const marker = 'const bootstrap = String.raw`';
+  const start = patcherSource.indexOf(marker);
+  const bodyStart = start + marker.length;
+  const end = patcherSource.indexOf('`;\n\nconst anchor', bodyStart);
+  assert.ok(start >= 0 && end > bodyStart, 'the patcher must expose its injected diagnostics bootstrap');
+  const markup = patcherSource.slice(bodyStart, end);
   const script = markup.slice(markup.indexOf('>') + 1, markup.lastIndexOf('</script>'));
 
   const listeners = new Map();
