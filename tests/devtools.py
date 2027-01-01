@@ -144,10 +144,21 @@ try:
                 } : null
             };
         }""")
+        print('PREVIEW_DIAGNOSTICS_STATE', json.dumps(frame_state, sort_keys=True), flush=True)
+        print('PREVIEW_LOG_SUMMARY', json.dumps([
+            {key: entry.get(key) for key in ('seq', 'source', 'level', 'text', 'category')}
+            for entry in preview_logs[-15:]
+        ], sort_keys=True), flush=True)
+        v.locator('body').evaluate("() => console.log('diagnostic relay probe')")
+        pg.wait_for_timeout(250)
+        all_logs = pg.evaluate("agent.call('logs',{limit:500})")
+        preview_logs = [entry for entry in all_logs if entry.get('source') == 'preview']
         has_console = any('from app' in entry.get('text', '') for entry in preview_logs)
         has_error = any('app boom' in entry.get('text', '') and entry.get('level') == 'error' for entry in preview_logs)
+        has_probe = any('diagnostic relay probe' in entry.get('text', '') for entry in preview_logs)
         check('IDE agent sees preview console and errors', has_console and has_error, {
-            'previewLogs': preview_logs, 'previewFrame': frame_state, 'allLogsTail': all_logs[-25:]
+            'console': has_console, 'error': has_error, 'relayProbe': has_probe,
+            'previewCount': len(preview_logs), 'diagnostics': frame_state.get('diagnostics')
         })
         run = pg.evaluate("agent.call('run',{command:'node',args:['-e','process.exit(3)']})"); check('IDE agent gets exit codes', run['exitCode'] == 3, run)
         pg.click('#dev'); pg.locator('#devpanel .dt-list').get_by_text('from app').first.wait_for(timeout=5000); check('IDE DevTools panel', True)
