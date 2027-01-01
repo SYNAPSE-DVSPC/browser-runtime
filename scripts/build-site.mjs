@@ -1,5 +1,5 @@
 import { copyFile, cp, mkdir, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
-import { spawnSync } from 'node:child_process';
+import { runNpm } from './npm-runner.mjs';
 import { build } from 'esbuild';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
@@ -9,16 +9,8 @@ const sourceSite = path.join(root, 'site');
 const workspace = path.join(sourceSite, 'workspace');
 const output = path.join(root, 'build', 'site');
 const nodeModules = path.join(workspace, 'node_modules');
-const npm = process.platform === 'win32' ? 'npm.cmd' : 'npm';
-
-function run(args) {
-  const result = spawnSync(npm, args, { cwd: workspace, stdio: 'inherit', env: process.env });
-  if (result.error) throw result.error;
-  if (result.status !== 0) throw new Error(`${npm} ${args.join(' ')} exited with ${result.status}`);
-}
-
 // Install from the committed workspace lockfile; no lifecycle scripts are run.
-run(['ci', '--omit=optional', '--ignore-scripts', '--no-audit', '--no-fund']);
+runNpm(['ci', '--omit=optional', '--ignore-scripts', '--no-audit', '--no-fund'], { cwd: workspace });
 
 await rm(output, { recursive: true, force: true });
 await mkdir(output, { recursive: true });
