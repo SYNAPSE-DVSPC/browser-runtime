@@ -193,7 +193,7 @@ test('local integration preparation replaces a stale worker with the patched pin
 
 test('local release integration always refreshes Vivari before browser tests', () => {
   const pkg = JSON.parse(fs.readFileSync(path.resolve('package.json'), 'utf8'));
-  assert.match(pkg.scripts['test:integration'], /^node scripts\\/ensure-vivari-preview\\.mjs &&/);
+  assert.ok(pkg.scripts['test:integration'].startsWith('node scripts/ensure-vivari-preview.mjs &&'));
   assert.match(pkg.scripts['test:release'], /npm run test:integration/);
   assert.match(pkg.scripts.prepublishOnly, /npm run test:release/);
 });
