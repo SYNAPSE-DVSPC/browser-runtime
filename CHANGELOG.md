@@ -9,6 +9,7 @@ Notable user-facing changes are recorded here. Detailed engineering notes live i
 - Track simple `cd` command sequences in interactive Vivari shells so `cd server && npm start` reports the server directory and the file actually named in the start script. Dynamic shell paths are explicitly marked unknown rather than guessed.
 - Keep diagnostic inspection observational and bounded to the configured workspace; missing manifests, unsupported command forms and inspection failures do not block process startup. Symlink paths are not followed.
 - Add a runtime regression that distinguishes `server/index.ts` from a stale `server/index.js`, including interactive-shell execution.
+- Serve `.mjs` files from the IDE Python static server as `text/javascript`, including on Windows. This fixes Pyodide's `pyodide.mjs` import when the Windows MIME database would otherwise label the module `text/plain`; the Windows browser test checks the asset's HTTP status and JavaScript MIME type directly.
 - Add real Vivari/Chromium coverage with a build step and server step launched from different working directories. It verifies module-relative `dist`, `src` and `data` resolution, serves `/vendor/vue.js` with HTTP 200 and checks the exact `.ts` start entrypoint while a stale `.js` file exists.
 - Document the application-side fix: resolve assets and data relative to each ESM module using `import.meta.url`, not a process working directory that may differ between lifecycle steps.
 
