@@ -183,6 +183,10 @@ test('local integration preparation replaces a stale worker with the patched pin
     assert.ok(prepared.includes('maxPendingDiagnostics = 100'));
     assert.ok(prepared.includes('pendingDiagnostics.splice(0)'));
     assert.ok(prepared.includes('parent.postMessage(payload, targetOrigin)'));
+    const bootstrapStart = prepared.indexOf('data-browser-runtime-diagnostics-v1');
+    const bootstrapEnd = prepared.indexOf('</script>', bootstrapStart);
+    assert.ok(bootstrapStart >= 0 && bootstrapEnd > bootstrapStart);
+    assert.ok(!/postMessage\([^;]*,\s*['"]\*['"]\s*\)/.test(prepared.slice(bootstrapStart, bootstrapEnd)));
     assert.equal(fs.readFileSync(preview, 'utf8'), prepared,
       'the fallback worker must exactly match the canonical worker served by the IDE');
     assert.match(result.stdout, /refreshed from the pinned vendor worker/);
