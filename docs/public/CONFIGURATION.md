@@ -221,7 +221,7 @@ Adjust the `..` depth to match the actual module location. Derive the values ind
 
 ### Automatic startup diagnostics
 
-When Vivari starts `npm build`, `npm dev`, `npm preview`, `npm start` or `npm test`, the SDK inspects the selected `package.json` script and emits a diagnostic containing the manifest path, declared command, initial/effective cwd and the apparent Node/TypeScript entrypoint. It also reports whether that file exists. This reveals whether a start script points to `server/index.ts` or an outdated `server/index.js` without requiring an agent to invoke a diagnostic tool.
+When Vivari starts `npm build`, `npm dev`, `npm preview`, `npm start` or `npm test`, the SDK inspects the selected `package.json` script and emits a diagnostic containing the manifest path, declared command, initial/effective cwd and the apparent Node/TypeScript entrypoint. It also reports whether that file exists. When the selected entrypoint is JavaScript and a sibling TypeScript source counterpart exists, the SDK emits a warning and includes the alternate path. This reveals when npm is configured to execute `server/index.js` while a developer may be editing `server/index.ts`, without requiring an agent to invoke a diagnostic tool.
 
 For straightforward interactive shell commands such as `cd server && npm start`, the effective shell cwd is included. A dynamic path or complex shell command that cannot be resolved safely is reported as unknown; the SDK does not guess or change how the command executes. Diagnostic inspection is best-effort and does not block project startup.
 
