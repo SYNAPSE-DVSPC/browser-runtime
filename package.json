@@ -129,7 +129,7 @@
     "@ruby/wasm-wasi": "^2.10.1",
     "@xterm/addon-fit": "^0.10.0",
     "@xterm/xterm": "^5.5.0",
-    "monaco-editor": "^0.52.2",
+    "monaco-editor": "^0.58.0",
     "playwright": "1.65.2",
     "pyodide": "^314.0.8",
     "sql.js": "^1.17.0",
