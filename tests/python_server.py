@@ -93,6 +93,17 @@ try:
         raise RuntimeError(f'Remote Browser config mismatch: {browser_config!r}; expected url={expected_url!r} and configured token')
     print('Remote Browser config endpoint PASS', flush=True)
 
+    # Fail with a precise HTTP/MIME diagnostic before the Worker import obscures
+    # whether Pyodide is missing from node_modules or incorrectly served.
+    try:
+        with urlopen(base + '/node_modules/pyodide/pyodide.mjs', timeout=10) as response:
+            content_type = response.headers.get_content_type()
+            if response.status != 200 or content_type not in ('text/javascript', 'application/javascript'):
+                raise RuntimeError(f'Unexpected Pyodide module response: HTTP {response.status}, Content-Type {content_type}')
+            print('Pyodide module static asset PASS', flush=True)
+    except Exception as error:
+        raise RuntimeError(f'Pyodide module static asset unavailable at /node_modules/pyodide/pyodide.mjs: {error}') from error
+
     with sync_playwright() as p:
         pg = p.chromium.launch().new_page()
         try:
