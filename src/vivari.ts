@@ -115,6 +115,7 @@ export class VivariRuntime implements DevRuntime {
     }
     try {
       const packageJsonPath = VirtualFS.resolve(cwd, 'package.json');
+      await this.assertNoSymlink(packageJsonPath);
       const raw = await this.vm.fs.readFile(packageJsonPath, 'utf-8');
       const manifest = JSON.parse(raw) as { scripts?: Record<string, unknown> };
       const script = manifest?.scripts?.[scriptName];
@@ -126,6 +127,7 @@ export class VivariRuntime implements DevRuntime {
       let entrypointExists: boolean | null = null;
       if (entrypoint && this.vm.fs.stat) {
         try {
+          await this.assertNoSymlink(entrypoint.absolutePath);
           const stat = await this.vm.fs.stat(entrypoint.absolutePath);
           const isFile = typeof stat.isFile === 'function' ? stat.isFile() : stat.isFile;
           entrypointExists = isFile === true;
