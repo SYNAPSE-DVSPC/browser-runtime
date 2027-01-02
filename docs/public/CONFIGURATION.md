@@ -200,3 +200,28 @@ HTTP health and route checks do not prove that the application mounted in a brow
 ## 0.5.9 resolution behavior
 
 framework: auto, language: auto and runtime.packageManager: auto resolve to statically detected project facts. An omitted package manager is also inferred from a supported lockfile. Inferred package.json scripts resolve to npm run <script-name> so npm interprets operators such as &&; explicit project/API commands are left unchanged. When package.json exists and no install command is configured, lifecycle.install() uses the resolved package manager's install operation.
+## Vivari working directories and preview assets
+
+Vivari starts project processes with the configured absolute workspace root as their initial working directory. An application can still change directory in an npm lifecycle script, for example `cd server && node index.ts`. Do not use `process.cwd()` as the permanent location of application assets: the build and server scripts can run with different cwd values.
+
+Resolve paths relative to the ESM module that owns them. For example, when `server/index.ts` and `scripts/build.ts` both live one directory below the project root, each can derive its own project root:
+
+```ts
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const MODULE_DIR = dirname(fileURLToPath(import.meta.url));
+const PROJECT_ROOT = resolve(MODULE_DIR, '..');
+const DISTDIR = resolve(PROJECT_ROOT, 'dist');
+const SRCDIR = resolve(PROJECT_ROOT, 'src');
+const DATA_DIR = resolve(PROJECT_ROOT, 'data');
+```
+
+Adjust the `..` depth to match the actual module location. Derive the values independently in the build module and server module; do not copy a cwd-relative path calculated by a different process.
+
+### Automatic startup diagnostics
+
+When Vivari starts `npm build`, `npm dev`, `npm preview`, `npm start` or `npm test`, the SDK inspects the selected `package.json` script and emits a diagnostic containing the manifest path, declared command, initial/effective cwd and the apparent Node/TypeScript entrypoint. It also reports whether that file exists. This reveals whether a start script points to `server/index.ts` or an outdated `server/index.js` without requiring an agent to invoke a diagnostic tool.
+
+For straightforward interactive shell commands such as `cd server && npm start`, the effective shell cwd is included. A dynamic path or complex shell command that cannot be resolved safely is reported as unknown; the SDK does not guess or change how the command executes. Diagnostic inspection is best-effort and does not block project startup.
+
