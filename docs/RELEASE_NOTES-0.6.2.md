@@ -14,7 +14,7 @@ A second failure mode makes that issue harder to diagnose: the edited TypeScript
 
 - The adapter continues to launch both direct processes and interactive shells with the configured absolute project root as their initial cwd.
 - Automatic diagnostics now inspect npm lifecycle scripts (`build`, `dev`, `preview`, `start` and `test`) without requiring an agent to call a diagnostic tool.
-- Diagnostics report the package.json path, the declared npm script command, its initial/effective cwd, the apparent Node/TypeScript entrypoint, the resolved workspace path and whether that entrypoint exists.
+- Diagnostics report the package.json path, the declared npm script command, its initial/effective cwd, the apparent Node/TypeScript entrypoint, the resolved workspace path and whether that entrypoint exists. If a JavaScript entrypoint has a sibling TypeScript source file, the diagnostic includes that alternate path and emits a warning so an edited `.ts` file is not mistaken for the file npm executes.
 - Interactive shell input is observed for straightforward command sequences such as `cd server && npm start`; the diagnostic uses the effective shell directory. It marks dynamic or ambiguous directory changes as unknown rather than inventing a path.
 - Inspection is observational and workspace-bounded. Missing or malformed manifests, unsupported shell syntax and inspection failures do not block application startup. Symlink paths are not followed.
 
