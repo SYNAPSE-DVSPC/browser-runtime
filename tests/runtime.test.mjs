@@ -722,6 +722,8 @@ test('Vivari reports the actual npm entrypoint and preserves project cwd across 
   assert.equal(directStart.details.scriptEntrypoint, 'index.ts');
   assert.equal(directStart.details.scriptEntrypointPath, '/apps/test/server/index.ts');
   assert.equal(directStart.details.scriptEntrypointExists, true);
+  assert.equal(directStart.details.alternateEntrypointPath, '/apps/test/server/index.js');
+  assert.equal(directStart.details.alternateEntrypointExists, true);
   assert.ok(calls.filter(call => call.command === 'npm').every(call => call.cwd === '/apps/test'),
     'build and start must receive the same absolute project cwd');
 
@@ -734,6 +736,10 @@ test('Vivari reports the actual npm entrypoint and preserves project cwd across 
     event.message === 'Vivari npm lifecycle script resolved from package.json' &&
     event.details.execution === 'process' && event.details.scriptName === 'start').at(-1);
   assert.equal(compiledStart.details.scriptEntrypointPath, '/apps/test/server/index.js');
+  assert.equal(compiledStart.details.alternateEntrypointPath, '/apps/test/server/index.ts');
+  assert.equal(compiledStart.details.alternateEntrypointExists, true);
+  assert.equal(compiledStart.details.sourceFileMayDifferFromNpmStart, true);
+  assert.equal(compiledStart.level, 'warn');
 
   const shell = await runtime.shell(80, 24, () => {});
   await shell.send('cd server && npm start\r');
