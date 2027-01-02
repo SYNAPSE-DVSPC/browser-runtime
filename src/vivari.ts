@@ -125,7 +125,7 @@ export class VivariRuntime implements DevRuntime {
       }
       const entrypoint = resolveNpmEntrypoint(script, cwd);
       let entrypointExists: boolean | null = null;
-      const entrypointExtension = entrypoint?.entrypoint.match(/\\.[^.]+$/)?.[0]?.toLowerCase();
+      const entrypointExtension = entrypoint?.entrypoint.match(/\.[^.]+$/)?.[0]?.toLowerCase();
       const alternateExtensions: Record<string, string> = {
         '.js': '.ts', '.mjs': '.mts', '.cjs': '.cts', '.jsx': '.tsx',
         '.ts': '.js', '.mts': '.mjs', '.cts': '.cjs', '.tsx': '.jsx',
