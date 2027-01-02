@@ -16,28 +16,28 @@ export interface VivariRuntimeOptions { maxOutputChars?: number; maxProcesses?: 
 
 const VIVARI_NPM_SCRIPTS = new Set(['build', 'dev', 'preview', 'start', 'test']);
 const VIVARI_NODE_LAUNCHERS = new Set(['node', 'node.exe', 'tsx', 'ts-node', 'ts-node-esm', 'bun', 'deno']);
-const VIVARI_ENTRYPOINT_EXTENSION = /\\.(?:[cm]?js|[cm]?ts|tsx|jsx)$/i;
+const VIVARI_ENTRYPOINT_EXTENSION = /\.(?:[cm]?js|[cm]?ts|tsx|jsx)$/i;
 
 function shellTokens(segment: string): string[] {
-  return (segment.match(/\"[^\"]*\"|'[^']*'|[^\\s]+/g) ?? []).map(token => {
-    if ((token.startsWith('\"') && token.endsWith('\"')) || (token.startsWith(\"'\") && token.endsWith(\"'\"))) return token.slice(1, -1);
+  return (segment.match(/"[^"]*"|'[^']*'|[^\s]+/g) ?? []).map(token => {
+    if ((token.startsWith('"') && token.endsWith('"')) || (token.startsWith("'") && token.endsWith("'"))) return token.slice(1, -1);
     return token;
   });
 }
 
 function resolveNpmEntrypoint(command: string, baseCwd: string) {
   let cwd = baseCwd;
-  for (const segment of command.split(/&&|\\|\\||[;|]/g)) {
+  for (const segment of command.split(/&&|\|\||[;|]/g)) {
     const tokens = shellTokens(segment);
     if (!tokens.length) continue;
-    const executable = tokens[0].split(/[\\\\/]/).at(-1)?.toLowerCase();
+    const executable = tokens[0].split(/[\\/]/).at(-1)?.toLowerCase();
     if (executable === 'cd') {
       const target = tokens[1];
       if (!target || target === '~' || target.includes(String.fromCharCode(36)) || target.includes(String.fromCharCode(96))) continue;
       try { cwd = VirtualFS.resolve(cwd, target); } catch { /* retain last known directory */ }
       continue;
     }
-    const launcherIndex = tokens.findIndex(token => VIVARI_NODE_LAUNCHERS.has(token.split(/[\\\\/]/).at(-1)?.toLowerCase() ?? ''));
+    const launcherIndex = tokens.findIndex(token => VIVARI_NODE_LAUNCHERS.has(token.split(/[\\/]/).at(-1)?.toLowerCase() ?? ''));
     if (launcherIndex < 0) continue;
     const args = tokens.slice(launcherIndex + 1);
     for (let index = 0; index < args.length; index++) {
@@ -143,10 +143,10 @@ export class VivariRuntime implements DevRuntime {
     }
   }
   private observeShellCommandLine(line: string, shellId: string, state: { cwd: string; cwdKnown: boolean }) {
-    for (const segment of line.split(/&&|\\|\\||[;|]/g)) {
+    for (const segment of line.split(/&&|\|\||[;|]/g)) {
       const tokens = shellTokens(segment);
       if (!tokens.length) continue;
-      const executable = tokens[0].split(/[\\\\/]/).at(-1)?.toLowerCase();
+      const executable = tokens[0].split(/[\\/]/).at(-1)?.toLowerCase();
       if (executable === 'cd') {
         const target = tokens[1];
         if (!target || target === '~' || target.includes(String.fromCharCode(36)) || target.includes(String.fromCharCode(96))) state.cwdKnown = false;
@@ -303,16 +303,16 @@ export class VivariRuntime implements DevRuntime {
     const shellState = { cwd: this.cwd, cwdKnown: true, line: '', previousWasCR: false, escape: false };
     const observeInput = (data: string) => {
       for (const character of data) {
-        if (character === '\\r' || character === '\\n') {
-          if (character === '\\n' && shellState.previousWasCR) { shellState.previousWasCR = false; continue; }
-          const line = shellState.line; shellState.line = ''; shellState.previousWasCR = character === '\\r';
+        if (character === '\r' || character === '\n') {
+          if (character === '\n' && shellState.previousWasCR) { shellState.previousWasCR = false; continue; }
+          const line = shellState.line; shellState.line = ''; shellState.previousWasCR = character === '\r';
           if (line.trim()) this.observeShellCommandLine(line, shellId, shellState);
           continue;
         }
         shellState.previousWasCR = false;
-        if (character === '\\x1b') { shellState.escape = true; continue; }
+        if (character === '\x1b') { shellState.escape = true; continue; }
         if (shellState.escape) { if (character === '[') continue; if (/[A-Za-z~]/.test(character)) shellState.escape = false; continue; }
-        if (character === '\\x7f' || character === '\\b') { shellState.line = shellState.line.slice(0, -1); continue; }
+        if (character === '\x7f' || character === '\b') { shellState.line = shellState.line.slice(0, -1); continue; }
         if (character.charCodeAt(0) < 32) continue;
         if (shellState.line.length < 4096) shellState.line += character;
         else { shellState.line = ''; shellState.cwdKnown = false; }
