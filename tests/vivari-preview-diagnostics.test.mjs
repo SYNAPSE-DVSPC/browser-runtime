@@ -151,3 +151,49 @@ test('Browser Runtime diagnostics bootstrap is injected before starter applicati
   assert.ok(ideMain.includes('body.replace(headOpening[0], headOpening[0] + injected)'));
   assert.ok(ideMain.includes("body.includes('data-browser-runtime-diagnostics-v1')"));
 });
+
+
+test('local integration preparation replaces a stale worker with the patched pinned worker', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'vivari-prepare-'));
+  const root = path.join(dir, '.vivari');
+  const vendor = path.join(root, 'node_modules', '@vivari', 'core', 'dist', 'assets', 'sw.js');
+  const canonical = path.join(root, 'sw.js');
+  const preview = path.join(root, 'preview', 'sw.js');
+  const helper = path.resolve('scripts/ensure-vivari-preview.mjs');
+  const fixture = `function injectWsShim(html, keepPrefix, devtools) {
+  const flag = keepPrefix ? '<script></script>' : '';
+  const tag =
+    flag +
+    '<script>window.__vvNet={};</script>' +
+    (devtools ? '<script>window.chobitsu={};</script>' : '');
+  return html + tag;
+}
+`;
+  try {
+    fs.mkdirSync(path.dirname(vendor), { recursive: true });
+    fs.mkdirSync(path.dirname(preview), { recursive: true });
+    fs.writeFileSync(vendor, fixture);
+    fs.writeFileSync(canonical, 'stale local worker');
+    fs.writeFileSync(preview, 'stale preview worker');
+
+    const result = spawnSync(process.execPath, [helper], { cwd: dir, encoding: 'utf8' });
+    assert.equal(result.status, 0, result.stderr || result.stdout);
+    const prepared = fs.readFileSync(canonical, 'utf8');
+    assert.ok(prepared.includes('BROWSER_RUNTIME_DIAGNOSTICS_V1'));
+    assert.ok(prepared.includes('maxPendingDiagnostics = 100'));
+    assert.ok(prepared.includes('pendingDiagnostics.splice(0)'));
+    assert.ok(prepared.includes('parent.postMessage(payload, targetOrigin)'));
+    assert.equal(fs.readFileSync(preview, 'utf8'), prepared,
+      'the fallback worker must exactly match the canonical worker served by the IDE');
+    assert.match(result.stdout, /refreshed from the pinned vendor worker/);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('local release integration always refreshes Vivari before browser tests', () => {
+  const pkg = JSON.parse(fs.readFileSync(path.resolve('package.json'), 'utf8'));
+  assert.match(pkg.scripts['test:integration'], /^node scripts\\/ensure-vivari-preview\\.mjs &&/);
+  assert.match(pkg.scripts['test:release'], /npm run test:integration/);
+  assert.match(pkg.scripts.prepublishOnly, /npm run test:release/);
+});
