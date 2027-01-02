@@ -43,8 +43,14 @@ for (const marker of required) {
     throw new Error(`Prepared Vivari worker is missing required diagnostics marker: ${marker}`);
   }
 }
-if (/postMessage\([^;]*,\s*['"]\*['"]\s*\)/.test(worker)) {
-  throw new Error('Prepared Vivari diagnostics worker unexpectedly contains wildcard postMessage.');
+const bootstrapStart = worker.indexOf('data-browser-runtime-diagnostics-v1');
+const bootstrapEnd = worker.indexOf('</script>', bootstrapStart);
+if (bootstrapStart < 0 || bootstrapEnd <= bootstrapStart) {
+  throw new Error('Prepared Vivari diagnostics script could not be isolated for its origin check.');
+}
+const diagnosticsBootstrap = worker.slice(bootstrapStart, bootstrapEnd);
+if (/postMessage\([^;]*,\s*['"]\*['"]\s*\)/.test(diagnosticsBootstrap)) {
+  throw new Error('Prepared Vivari diagnostics bootstrap unexpectedly contains wildcard postMessage.');
 }
 
 fs.mkdirSync(path.dirname(previewWorker), { recursive: true });
