@@ -125,19 +125,45 @@ export class VivariRuntime implements DevRuntime {
       }
       const entrypoint = resolveNpmEntrypoint(script, cwd);
       let entrypointExists: boolean | null = null;
-      if (entrypoint && this.vm.fs.stat) {
-        try {
-          await this.assertNoSymlink(entrypoint.absolutePath);
-          const stat = await this.vm.fs.stat(entrypoint.absolutePath);
-          const isFile = typeof stat.isFile === 'function' ? stat.isFile() : stat.isFile;
-          entrypointExists = isFile === true;
-        } catch { entrypointExists = false; }
+      const entrypointExtension = entrypoint?.entrypoint.match(/\\.[^.]+$/)?.[0]?.toLowerCase();
+      const alternateExtensions: Record<string, string> = {
+        '.js': '.ts', '.mjs': '.mts', '.cjs': '.cts', '.jsx': '.tsx',
+        '.ts': '.js', '.mts': '.mjs', '.cts': '.cjs', '.tsx': '.jsx',
+      };
+      const alternateExtension = entrypointExtension ? alternateExtensions[entrypointExtension] : undefined;
+      const alternateEntrypointPath = entrypoint && alternateExtension
+        ? entrypoint.absolutePath.slice(0, -entrypointExtension!.length) + alternateExtension
+        : undefined;
+      let alternateEntrypointExists: boolean | null = null;
+      if (this.vm.fs.stat) {
+        if (entrypoint) {
+          try {
+            await this.assertNoSymlink(entrypoint.absolutePath);
+            const stat = await this.vm.fs.stat(entrypoint.absolutePath);
+            const isFile = typeof stat.isFile === 'function' ? stat.isFile() : stat.isFile;
+            entrypointExists = isFile === true;
+          } catch { entrypointExists = false; }
+        }
+        if (alternateEntrypointPath) {
+          try {
+            await this.assertNoSymlink(alternateEntrypointPath);
+            const stat = await this.vm.fs.stat(alternateEntrypointPath);
+            const isFile = typeof stat.isFile === 'function' ? stat.isFile() : stat.isFile;
+            alternateEntrypointExists = isFile === true;
+          } catch { alternateEntrypointExists = false; }
+        }
       }
-      this.diagnostic('info', 'process', 'Vivari npm lifecycle script resolved from package.json', {
+      const pointsToJavaScript = entrypointExtension ? ['.js', '.mjs', '.cjs', '.jsx'].includes(entrypointExtension) : false;
+      this.diagnostic(pointsToJavaScript && alternateEntrypointExists ? 'warn' : 'info', 'process', 'Vivari npm lifecycle script resolved from package.json', {
         ...details, packageJson: packageJsonPath, scriptCommand: redactDiagnosticText(script).slice(0, 2000),
         ...(entrypoint ? {
           scriptEntrypoint: entrypoint.entrypoint, scriptEntrypointPath: entrypoint.absolutePath,
           scriptEntrypointCwd: entrypoint.cwd, scriptEntrypointExists: entrypointExists,
+          ...(alternateEntrypointPath ? { alternateEntrypointPath, alternateEntrypointExists } : {}),
+          ...(pointsToJavaScript && alternateEntrypointExists ? {
+            sourceFileMayDifferFromNpmStart: true,
+            sourceFileHint: 'A TypeScript source counterpart exists, but npm will run the JavaScript entrypoint named in package.json.',
+          } : {}),
         } : { scriptEntrypoint: null }),
       });
     } catch {
