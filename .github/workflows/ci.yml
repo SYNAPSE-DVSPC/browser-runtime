@@ -52,11 +52,11 @@ jobs:
       - run: npm ci
       - run: npm audit --audit-level=moderate
       - run: sh scripts/setup-vivari.sh
-      - name: Full release suite (includes Chromium 0.6.1 diagnostics/request-stream regressions)
+      - name: Full release suite (includes Vivari cwd, entrypoint and Chromium regressions)
         run: npm run test:release
 
   windows-python-integration:
-    name: PythonServer and 0.6.1 regressions · Windows Chromium
+    name: PythonServer and Browser Runtime regression coverage · Windows Chromium
     runs-on: windows-latest
     timeout-minutes: 30
     steps:
@@ -71,9 +71,11 @@ jobs:
       - run: python -m pip install -r requirements-test.txt
       - run: python -m playwright install chromium
       - run: npm ci
+      - name: Build Browser Runtime bundle required by PythonServer integration
+        run: npm run build
       - name: Verify PythonServer startup, Stop/rerun and browser integration on Windows
         run: python tests/python_server.py
-      - name: Verify Browser Runtime 0.6.1 regressions on Windows
+      - name: Verify Browser Runtime regression coverage on Windows
         run: python tests/regressions-061.py
 
   template-conformance:
