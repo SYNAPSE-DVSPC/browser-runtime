@@ -130,10 +130,14 @@ def main():
                 "  for await (const chunk of req) chunks.push(chunk.toString('utf8'));",
                 "  res.end(JSON.stringify({ chunks, body: chunks.join('') }));",
                 "}).listen(3417);"
-              ].join('\\n'));
+              ].join('\n'));
               const process = runtime.exec('node', ['server.js'], { timeoutMs: 30000 });
               try {
-                await runtime.waitForPort(3417, 10000);
+                const readiness = await Promise.race([
+                  runtime.waitForPort(3417, 30000).then(() => ({ ready: true }), error => ({ ready: false, error: error.message })),
+                  process.wait().then(result => ({ ready: false, process: result }))
+                ]);
+                if (!readiness.ready) throw new Error('WorkerJsEngine server did not become ready: ' + JSON.stringify({ readiness, status: process.status, stdout: process.stdout.text, stderr: process.stderr.text }));
                 async function* multiChunkBody() {
                   yield 'first-';
                   await Promise.resolve();

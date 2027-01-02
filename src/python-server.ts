@@ -73,23 +73,42 @@ export class PythonServer {
   private serial: Promise<void> = Promise.resolve();
   private constructor(private worker: Worker, private workerUrl: string) {}
 
-  static async start(code: string, { packages, modules = '/node_modules/', log = (_: string) => {}, maxOutputChars = 1_000_000, signal }: { packages: string[]; modules?: string; log?: (text: string) => void; maxOutputChars?: number; signal?: AbortSignal }) {
+  static async start(code: string, { packages, modules = '/node_modules/', log = (_: string) => {}, maxOutputChars = 1_000_000, startupTimeoutMs = 300_000, signal }: { packages: string[]; modules?: string; log?: (text: string) => void; maxOutputChars?: number; startupTimeoutMs?: number; signal?: AbortSignal }) {
     if (signal?.aborted) throw new Error('PythonServer startup aborted');
     if (!Array.isArray(packages) || packages.some(name => typeof name !== 'string' || !name.trim())) throw new TypeError('packages must be an array of non-empty package names');
     if (!Number.isSafeInteger(maxOutputChars) || maxOutputChars <= 0) throw new RangeError('maxOutputChars must be a positive integer');
+    if (!Number.isSafeInteger(startupTimeoutMs) || startupTimeoutMs < 1_000 || startupTimeoutMs > 900_000) throw new RangeError('startupTimeoutMs must be an integer between 1000 and 900000');
     const source = `const base = ${JSON.stringify(new URL(modules, location.href).href)}; let py, outputChars = 0, outputLimited = false;
+      const progress = stage => postMessage({ progress: String(stage) });
       const log = s => { const text = String(s); outputChars += text.length; if (outputChars > ${maxOutputChars}) { if (!outputLimited) { outputLimited = true; postMessage({ limit: true }); } return; } postMessage({ log: text + '\\n' }); };
       async function start(code, packages) {
+        progress('Loading the Pyodide module');
         const { loadPyodide } = await import(base + 'pyodide/pyodide.mjs');
-        const lock = await (await fetch(base + 'pyodide/pyodide-lock.json')).json(); lock.packages = {}; // resolve from PyPI
+        progress('Loading the Pyodide runtime and lock file');
+        const lockResponse = await fetch(base + 'pyodide/pyodide-lock.json', { signal: AbortSignal.timeout(30_000) });
+        if (!lockResponse.ok) throw new Error('Pyodide lock file request failed (' + lockResponse.status + ')');
+        const lock = await lockResponse.json(); lock.packages = {}; // resolve from PyPI
         const lockUrl = URL.createObjectURL(new Blob([JSON.stringify(lock)]));
         try { py = await loadPyodide({ indexURL: base + 'pyodide/', lockFileURL: lockUrl }); }
         finally { URL.revokeObjectURL(lockUrl); }
         py.setStdout({ batched: log }); py.setStderr({ batched: log });
-        const wheel = async n => (await (await fetch('https://pypi.org/pypi/' + n + '/json')).json()).urls.find(u => u.filename.endsWith('none-any.whl')).url;
-        await py.loadPackage([await wheel('packaging'), await wheel('micropip')]);
+        const wheel = async n => {
+          const response = await fetch('https://pypi.org/pypi/' + n + '/json', { signal: AbortSignal.timeout(30_000) });
+          if (!response.ok) throw new Error('PyPI metadata request for ' + n + ' failed (' + response.status + ')');
+          const metadata = await response.json();
+          const file = metadata.urls.find(u => u.filename.endsWith('none-any.whl'));
+          if (!file) throw new Error('PyPI did not publish a pure-Python wheel for ' + n);
+          return file.url;
+        };
+        progress('Resolving base Python tooling from PyPI');
+        const baseWheels = await Promise.all([wheel('packaging'), wheel('micropip')]);
+        progress('Installing base Python tooling');
+        await py.loadPackage(baseWheels);
         py.globals.set('PACKAGES', py.toPy(packages));
-        for (const step of [${JSON.stringify(SETUP)}, code, ${JSON.stringify(BRIDGE)}]) await py.runPythonAsync(step);
+        const steps = [${JSON.stringify(SETUP)}, code, ${JSON.stringify(BRIDGE)}];
+        const labels = ['Installing requested Python packages', 'Executing the Python application', 'Installing the Python request bridge'];
+        for (let i = 0; i < steps.length; i++) { progress(labels[i]); await py.runPythonAsync(steps[i]); }
+        progress('Python application ready');
       }
       onmessage = async ({ data: d }) => {
         try {
@@ -103,17 +122,28 @@ export class PythonServer {
     catch (error) { URL.revokeObjectURL(workerUrl); throw error; }
     const server = new PythonServer(worker, workerUrl);
     const onAbort = () => server.dispose(new Error('PythonServer startup aborted'));
+    let startupStage = 'Creating the Python worker';
     signal?.addEventListener('abort', onAbort, { once: true });
     server.worker.onmessage = ({ data }) => {
+      if (data.progress !== undefined) {
+        startupStage = String(data.progress);
+        try { log('[PythonServer] ' + startupStage + '\n'); } catch { /* progress reporting is observational */ }
+        return;
+      }
       if (data.limit) { server.dispose(new Error('PythonServer output limit exceeded')); return; }
       if (data.log !== undefined) { try { log(data.log); } catch { /* logging is observational */ } return; }
       const p = server.pending.get(data.id);
-      if (data.error) p?.no(new Error(data.error)); else p?.ok(data.res);
+      if (data.error) p?.no(new Error(data.id === 1 ? `${data.error} (startup stage: ${startupStage})` : data.error)); else p?.ok(data.res);
     };
-    server.worker.onerror = e => server.dispose(new Error(e.message || 'Python worker failed'));
+    server.worker.onerror = e => server.dispose(new Error(`${e.message || 'Python worker failed'} (last startup stage: ${startupStage})`));
     try {
       if (signal?.aborted) throw new Error('PythonServer startup aborted');
-      await server.call({ code, packages }, 120_000);
+      try { await server.call({ code, packages }, startupTimeoutMs); }
+      catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        if (message.includes('request timed out')) throw new Error(`${message} (last startup stage: ${startupStage})`);
+        throw error;
+      }
       if (signal?.aborted) throw new Error('PythonServer startup aborted');
       return server;
     } catch (error) { server.dispose(error instanceof Error ? error : new Error(String(error))); throw error; }

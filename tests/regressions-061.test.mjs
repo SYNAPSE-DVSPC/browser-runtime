@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { Worker, MessageChannel } from 'node:worker_threads';
 import { Script } from 'node:vm';
 import * as sdk from '../dist/index.js';
-const { BrowserRuntime, WorkerJsEngine, DevLog, agentTools, previewHook, VivariRuntime } = sdk;
+const { BrowserRuntime, WorkerJsEngine, DevLog, agentTools, previewHook, VivariRuntime, PythonServer } = sdk;
 
 const workerFactory = main => {
   const channel = new MessageChannel();
@@ -27,6 +27,38 @@ const credentials = [
   'error-object-api-key-value',
   'error-nested-secret-value',
 ];
+
+test('PythonServer exposes bounded, stage-aware startup timeouts', async () => {
+  const originalWorker = globalThis.Worker;
+  const originalLocation = globalThis.location;
+  const trace = [];
+  class HangingWorker {
+    onmessage = null;
+    onerror = null;
+    postMessage() {
+      queueMicrotask(() => this.onmessage?.({ data: { progress: 'Loading the Pyodide module' } }));
+    }
+    terminate() {}
+  }
+  globalThis.Worker = HangingWorker;
+  globalThis.location = { href: 'https://runtime.example/' };
+  try {
+    await assert.rejects(
+      PythonServer.start('print(1)', { packages: [], startupTimeoutMs: 1_000, log: line => trace.push(line) }),
+      /PythonServer request timed out after 1000 ms.*last startup stage: Loading the Pyodide module/,
+    );
+    assert.ok(trace.some(line => line.includes('Loading the Pyodide module')), 'startup progress reaches the host logger');
+    await assert.rejects(
+      PythonServer.start('print(1)', { packages: [], startupTimeoutMs: 999 }),
+      /startupTimeoutMs must be an integer between 1000 and 900000/,
+    );
+  } finally {
+    if (originalWorker === undefined) delete globalThis.Worker;
+    else globalThis.Worker = originalWorker;
+    if (originalLocation === undefined) delete globalThis.location;
+    else globalThis.location = originalLocation;
+  }
+});
 
 test('diagnostic redaction sanitizes object properties, JSON strings and Basic authorization', () => {
   const log = new DevLog();

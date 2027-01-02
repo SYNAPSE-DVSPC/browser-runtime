@@ -55,6 +55,27 @@ jobs:
       - name: Full release suite (includes Chromium 0.6.1 diagnostics/request-stream regressions)
         run: npm run test:release
 
+  windows-python-integration:
+    name: PythonServer and 0.6.1 regressions · Windows Chromium
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+          cache: npm
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r requirements-test.txt
+      - run: python -m playwright install chromium
+      - run: npm ci
+      - name: Verify PythonServer startup, Stop/rerun and browser integration on Windows
+        run: python tests/python_server.py
+      - name: Verify Browser Runtime 0.6.1 regressions on Windows
+        run: python tests/regressions-061.py
+
   template-conformance:
     name: Experimental template conformance (non-blocking)
     runs-on: ubuntu-latest

@@ -20,8 +20,10 @@ def out():
 """
 JS = """async () => {
   const { PythonServer, pythonServers } = await import('/dist/browser.js'), out = {};
+  window.__pythonServerTrace = [];
+  const trace = (name, line) => { const entry = name + ': ' + line.trim(); window.__pythonServerTrace.push(entry); console.log(entry); };
   for (const [n, p] of Object.entries(pythonServers)) {
-    const srv = await PythonServer.start(p.sample, p);
+    const srv = await PythonServer.start(p.sample, { ...p, log: line => trace(n, line) });
     const home = await srv.request('/'), echo = await srv.request('/echo', { method: 'POST', body: '{"a":1}', headers: { 'content-type': 'application/json' } });
     out[n] = home.status === 200 && home.body.includes('hello from ' + n) && JSON.parse(echo.body).got.a === 1 && (await srv.request('/missing')).status === 404 || [home, echo];
     srv.dispose();
@@ -36,7 +38,7 @@ def set_cookie(response: Response):
 def read_cookie(request: Request):
     return {'sid': request.cookies.get('sid')}
 `;
-  const asgi = await PythonServer.start(cookieApp, { packages: ['fastapi'] });
+  const asgi = await PythonServer.start(cookieApp, { packages: ['fastapi'], log: line => trace('asgiCookies', line) });
   await asgi.request('/set');
   out.asgiCookies = JSON.parse((await asgi.request('/read')).body).sid === 'cookie-ok';
   asgi.dispose();
@@ -147,6 +149,7 @@ try:
                     address: document.querySelector('#view input[aria-label=\"Address\"]')?.value || null,
                     canvas: (() => { const c = document.querySelector('#view canvas'); return c ? { width: c.width, height: c.height, rect: { width: c.getBoundingClientRect().width, height: c.getBoundingClientRect().height } } : null; })(),
                     webButtonDisabled: Boolean(document.querySelector('#web')?.disabled),
+                    pythonServerTrace: window.__pythonServerTrace?.slice(-30) || [],
                 })""")
             except Exception as diagnostic_error:
                 browser_ui = f'diagnostics unavailable while browser context is open: {diagnostic_error}'
