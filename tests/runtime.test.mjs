@@ -668,6 +668,7 @@ test('Vivari reports the actual npm entrypoint and preserves project cwd across 
       start: 'cd server && node --experimental-strip-types index.ts',
     } })],
     ['/apps/test/scripts/build.ts', 'build fixture'],
+    ['/apps/test/server/package.json', JSON.stringify({ type: 'module', scripts: { start: 'node index.js' } })],
     ['/apps/test/server/index.ts', 'source entrypoint'],
     ['/apps/test/server/index.js', 'stale compiled entrypoint'],
   ]);
