@@ -26,7 +26,9 @@ export interface Diagnostic { code: 'unsupported-capability' | 'runtime-error' |
 export interface ExecutionResult { processId: string; command: string; exitCode: number | null; status: Status; stdout: string; stderr: string; durationMs: number; errors: Diagnostic[] }
 export interface Options { engine?: ExecutionEngine; timeoutMs?: number; npmTimeoutMs?: number; maxProcesses?: number; maxOutputChars?: number; maxFileBytes?: number; maxWorkspaceBytes?: number; maxFiles?: number; maxExecutionTimeoutMs?: number; workspaceId?: string; env?: Record<string, string>; fetch?: typeof fetch }
 export interface HttpResponse { status: number; headers: Record<string, string>; body: string }
-export interface HttpRequestOptions { method?: string; headers?: Record<string, string>; body?: string | Uint8Array; timeoutMs?: number }
+export type HttpRequestChunk = string | Uint8Array;
+export type HttpRequestBody = HttpRequestChunk | Iterable<HttpRequestChunk> | AsyncIterable<HttpRequestChunk>;
+export interface HttpRequestOptions { method?: string; headers?: Record<string, string>; body?: HttpRequestBody; timeoutMs?: number }
 
 function idb<T>(mode: IDBTransactionMode, f: (s: IDBObjectStore) => IDBRequest<T>): Promise<T> {
   if (typeof indexedDB === 'undefined') return Promise.reject(new Error('IndexedDB is unavailable in this environment'));
@@ -203,14 +205,42 @@ export class BrowserRuntime implements DevRuntime, WorkspaceFilesystem {
     timeoutMs = this.timeout(options.timeoutMs ?? timeoutMs, 5000);
     const method = String(options.method ?? 'GET').toUpperCase();
     const headers = Object.fromEntries(Object.entries(options.headers ?? {}).map(([name, value]) => [name.toLowerCase(), String(value)]));
-    const body = options.body === undefined ? undefined : typeof options.body === 'string' ? options.body : options.body.slice();
+    const inputBody = options.body;
     const server = this.servers.get(port), id = this.nextId++;
     if (!server || server.p.status !== 'running') return Promise.reject(new Error('nothing listening on port ' + port));
-    return new Promise((resolve, reject) => {
+    const prepareBody = async (): Promise<string | Uint8Array | Uint8Array[] | undefined> => {
+      if (inputBody === undefined) return undefined;
+      if (typeof inputBody === 'string') return inputBody;
+      if (inputBody instanceof Uint8Array) return inputBody.slice();
+      if (!inputBody || (typeof (inputBody as AsyncIterable<HttpRequestChunk>)[Symbol.asyncIterator] !== 'function' &&
+          typeof (inputBody as Iterable<HttpRequestChunk>)[Symbol.iterator] !== 'function')) {
+        throw new TypeError('request body must be a string, Uint8Array, or iterable of body chunks');
+      }
+      const chunks: Uint8Array[] = [];
+      let totalBytes = 0;
+      for await (const chunk of inputBody as AsyncIterable<HttpRequestChunk>) {
+        if (typeof chunk !== 'string' && !(chunk instanceof Uint8Array)) {
+          throw new TypeError('request body chunks must be strings or Uint8Array values');
+        }
+        const bytes = typeof chunk === 'string' ? new TextEncoder().encode(chunk) : chunk.slice();
+        totalBytes += bytes.byteLength;
+        if (totalBytes > 16 * 1024 * 1024) throw new RangeError('streamed request body exceeds the 16 MiB limit');
+        if (bytes.byteLength) chunks.push(bytes);
+      }
+      return chunks;
+    };
+    return new Promise<HttpResponse>((resolve, reject) => {
       const timer = setTimeout(() => this.settleRequest(id, undefined, new Error('request timed out after ' + timeoutMs + ' ms')), timeoutMs);
+      // Track the request while its iterable body is being consumed too, so the
+      // timeout and process/runtime disposal cover preparation as well as dispatch.
       this.pending.set(id, { processId: server.p.processId, port, resolve, reject, timer });
-      try { server.send({ type: 'request', id, port, url, method, headers, ...(body === undefined ? {} : { body }) }); }
-      catch (e) { this.settleRequest(id, undefined, e instanceof Error ? e : new Error(String(e))); }
+      void prepareBody().then(body => {
+        if (!this.pending.has(id)) return;
+        try { server.send({ type: 'request', id, port, url, method, headers, ...(body === undefined ? {} : { body }) }); }
+        catch (e) { this.settleRequest(id, undefined, e instanceof Error ? e : new Error(String(e))); }
+      }, error => {
+        this.settleRequest(id, undefined, error instanceof Error ? error : new Error(String(error)));
+      });
     });
   }
   /** Resolves when something listens on the port; rejects after timeoutMs. */

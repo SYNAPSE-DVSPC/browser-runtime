@@ -1,5 +1,6 @@
 import { RuntimeProcess, DevRuntime, HttpResponse, RuntimeInspection } from './index.js';
 import { VirtualFS } from './vfs.js';
+import { redactDiagnosticText, redactDiagnosticValue } from './devtools.js';
 
 /** The parts of a booted @vivari/core instance used here. The package is never imported. */
 export interface VivariLike {
@@ -43,7 +44,7 @@ export class VivariRuntime implements DevRuntime {
   }
   private assertActive() { if (this.disposed) throw new Error('runtime disposed'); }
   private diagnostic(level: VivariDiagnostic['level'], category: string, message: string, details?: Record<string, unknown>) {
-    try { this.options.onDiagnostic?.({ level, category, source: 'vivari.' + category, message: message.replace(/\b((?:api[_-]?key|access[_-]?token|refresh[_-]?token|token|password|passwd|secret|client[_-]?secret)\s*[:=]\s*)[^\s,;]+/gi, '$1[redacted]').slice(0, 8000), ...(details ? { details } : {}) }); } catch { /* diagnostics are observational and cannot affect VM operation */ }
+    try { this.options.onDiagnostic?.({ level, category, source: 'vivari.' + category, message: redactDiagnosticText(message).slice(0, 8000), ...(details ? { details: redactDiagnosticValue(details) as Record<string, unknown> } : {}) }); } catch { /* diagnostics are observational and cannot affect VM operation */ }
   }
   private diagnosticOutput(source: string, chunk: string, details: Record<string, unknown> = {}) {
     const clean = chunk.replace(/\x1b\[[0-9;?]*[A-Za-z]/g, '').replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, '');

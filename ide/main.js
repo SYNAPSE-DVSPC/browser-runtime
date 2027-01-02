@@ -1,9 +1,9 @@
-import { BrowserRuntime, VivariRuntime, LanguageRuntime, languages, projects, templates, detectProject, miniBrowser, remoteBrowser, PythonServer, previewPython, pythonServers, DevLog, devPanel, watchPreview, agentTools, previewHook, previewDiagnosticsScript } from '../dist/browser.js';
+import { BrowserRuntime, VivariRuntime, LanguageRuntime, languages, projects, templates, detectProject, miniBrowser, remoteBrowser, PythonServer, previewPython, pythonServers, DevLog, devPanel, watchPreview, agentTools, previewHookForParent, previewDiagnosticsScript } from '../dist/browser.js';
 
 const $ = id => document.getElementById(id);
 const starter = {
   'package.json': '{\n  "name": "app",\n  "private": true,\n  "type": "module",\n  "scripts": { "dev": "vite" },\n  "dependencies": { "react": "^19.0.0", "react-dom": "^19.0.0" },\n  "devDependencies": { "vite": "^8.0.0" }\n}\n',
-  'index.html': previewHook + '\n<h1>Hello from your browser</h1>\n<button id="count"></button>\n<script type="module" src="/main.js"></script>\n',
+  'index.html': previewHookForParent(location.origin) + '\n<h1>Hello from your browser</h1>\n<button id="count"></button>\n<script type="module" src="/main.js"></script>\n',
   'main.js': "import './style.css';\n\nlet n = 0;\nconst button = document.querySelector('#count');\nconst draw = () => (button.textContent = `Count ${n}`);\nbutton.onclick = () => { n++; draw(); };\ndraw();\n",
   'style.css': 'body { font-family: system-ui; text-align: center; padding: 2rem; }\nbutton { font-size: 1.1rem; padding: .5rem 1.5rem; }\n',
 };

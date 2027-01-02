@@ -125,11 +125,19 @@ function workerMain(port: any): void {
       const requestHeaders: any = {};
       for (const [name, value] of Object.entries(m.headers ?? {})) requestHeaders[name.toLowerCase()] = String(value);
       const rawBody = m.body;
-      const bodyBytes = rawBody instanceof Uint8Array ? rawBody.slice()
-        : rawBody instanceof ArrayBuffer ? new Uint8Array(rawBody.slice(0))
-        : typeof rawBody === 'string' ? new TextEncoder().encode(rawBody) : new Uint8Array();
+      const toBodyBytes = (value: any): Uint8Array => value instanceof Uint8Array ? value.slice()
+        : value instanceof ArrayBuffer ? new Uint8Array(value.slice(0))
+        : typeof value === 'string' ? new TextEncoder().encode(value) : new Uint8Array();
+      const bodyChunks: Uint8Array[] = Array.isArray(rawBody)
+        ? rawBody.map(toBodyBytes).filter((chunk: Uint8Array) => chunk.byteLength > 0)
+        : (() => { const bytes = toBodyBytes(rawBody); return bytes.byteLength ? [bytes] : []; })();
       const dataListeners: any[] = [], endListeners: any[] = [];
       let encoding: string | undefined;
+      const makeRequestChunk = (bytes: Uint8Array, decoder?: TextDecoder) => {
+        if (decoder) return decoder.decode(bytes, { stream: true });
+        const BufferCtor = (globalThis as any).Buffer;
+        return BufferCtor?.from ? BufferCtor.from(bytes) : requestChunk(bytes);
+      };
       const req: any = {
         method: m.method ?? 'GET', url: m.url ?? '/', headers: requestHeaders, body: rawBody,
         on(event: string, listener: any) {
@@ -150,17 +158,38 @@ function workerMain(port: any): void {
           return req;
         },
         setEncoding(value: string) { encoding = value; return req; },
+        [Symbol.asyncIterator]() {
+          let index = 0;
+          const decoder = encoding ? new TextDecoder(encoding) : undefined;
+          let flushed = false;
+          return {
+            async next() {
+              if (index < bodyChunks.length) return { done: false, value: makeRequestChunk(bodyChunks[index++]!, decoder) };
+              if (decoder && !flushed) {
+                flushed = true;
+                const tail = decoder.decode();
+                if (tail) return { done: false, value: tail };
+              }
+              return { done: true, value: undefined };
+            },
+            async return() { index = bodyChunks.length; flushed = true; return { done: true, value: undefined }; },
+            [Symbol.asyncIterator]() { return this; },
+          };
+        },
       };
       try {
         const handler = servers[m.port];
         const result = handler?.(req, res);
         result?.catch?.(fail);
         queueMicrotask(() => {
-          if (bodyBytes.byteLength) {
-            const BufferCtor = (globalThis as any).Buffer;
-            const chunk = encoding ? new TextDecoder(encoding).decode(bodyBytes)
-              : BufferCtor?.from ? BufferCtor.from(bodyBytes) : requestChunk(bodyBytes);
+          const decoder = encoding ? new TextDecoder(encoding) : undefined;
+          for (const bytes of bodyChunks) {
+            const chunk = makeRequestChunk(bytes, decoder);
             for (const listener of [...dataListeners]) { try { listener(chunk); } catch (error) { fail(error); } }
+          }
+          if (decoder) {
+            const tail = decoder.decode();
+            if (tail) for (const listener of [...dataListeners]) { try { listener(tail); } catch (error) { fail(error); } }
           }
           for (const listener of [...endListeners]) { try { listener(); } catch (error) { fail(error); } }
         });

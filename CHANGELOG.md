@@ -2,6 +2,14 @@
 
 Notable user-facing changes are recorded here. Detailed engineering notes live in `docs/`.
 
+## 0.6.1 — Diagnostics hardening and request streams (2027-01-02)
+
+- Redact common labelled credentials at diagnostic ingestion, including nested object fields, JSON-style password/token assignments, Basic/Bearer authorization values, error messages/stacks and Vivari callback details. Redaction remains best-effort; unlabelled tokens and arbitrary secret strings cannot be reliably identified.
+- Harden the exported starter hook: active hooks now require an explicitly configured exact HTTP(S) parent origin, reject unrelated message sources/origins and queue up to 100 startup diagnostics in FIFO order until the valid handshake. The default previewHook export is inert rather than trusting an arbitrary embedding page.
+- Make diagnostic_feed return oldest unread retained entries first so sequential cursors do not skip records. logs remains newest-first; truncated now reports missing/evicted history rather than the existence of another page.
+- Extend BrowserRuntime.request() to accept synchronous and asynchronous iterable request bodies (string/Uint8Array chunks, 16 MiB maximum), and implement async iteration on the WorkerJsEngine request object.
+- Add Node regression coverage for all four findings and a Chromium browser test for startup event delivery, origin/source checks, pre-relay redaction and multi-chunk/empty/JSON request bodies. The Chromium test is part of the browser-enabled release integration job. Full IDE and end-to-end Vivari browser verification must still be assessed from the release CI run.
+
 ## 0.6.0 — Preview diagnostics and durable feedback (2027-01-01)
 
 - Added a sequenced diagnostic journal with cursor reads, source/category metadata, source locations, stack traces, bounded retention and explicit dropped-entry/truncation reporting.

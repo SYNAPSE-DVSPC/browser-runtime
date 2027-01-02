@@ -52,7 +52,8 @@ jobs:
       - run: npm ci
       - run: npm audit --audit-level=moderate
       - run: sh scripts/setup-vivari.sh
-      - run: npm run test:release
+      - name: Full release suite (includes Chromium 0.6.1 diagnostics/request-stream regressions)
+        run: npm run test:release
 
   template-conformance:
     name: Experimental template conformance (non-blocking)

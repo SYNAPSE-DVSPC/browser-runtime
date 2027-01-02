@@ -1,6 +1,63 @@
 export interface LogEntry { seq: number; at: number; source: string; level: 'debug' | 'log' | 'info' | 'warn' | 'error'; text: string; category?: string; url?: string; line?: number; column?: number; stack?: string; details?: unknown; session?: string }
 export interface DiagnosticMetadata { category?: string; url?: string; line?: number; column?: number; stack?: string; details?: unknown; session?: string }
 
+
+const SECRET_PROPERTY = /api[_-]?key|x[_-]?api[_-]?key|authorization|proxy-authorization|cookie|set-cookie|password|passwd|secret|access[_-]?token|refresh[_-]?token|id[_-]?token|token|credential/i;
+
+/** Best-effort redaction for labelled credentials in free-form diagnostic text. */
+export function redactDiagnosticText(value: unknown): string {
+  let text = String(value ?? '');
+  // Authorization headers can use schemes other than Basic/Bearer; redact the
+  // complete labelled value rather than trying to enumerate known schemes.
+  text = text.replace(/(["']?(?:authorization|proxy-authorization)["']?\s*[:=]\s*)(?:"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|[^\r\n,;}]+)/gi, '$1[redacted]');
+  text = text.replace(/(["']?(?:api[_-]?key|x[_-]?api[_-]?key|access[_-]?token|refresh[_-]?token|id[_-]?token|token|password|passwd|secret|client[_-]?secret|cookie|set-cookie|credential|credentials)["']?\s*[:=]\s*)(?:"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|[^\s,;}\]]+)/gi, '$1[redacted]');
+  return text.replace(/\bBearer\s+[A-Za-z0-9._~+\/-]+=*/gi, 'Bearer [redacted]');
+}
+
+/** Redact diagnostic values recursively without invoking getters or serializing cycles. */
+export function redactDiagnosticValue(value: unknown, depth = 0, seen = new WeakSet<object>()): unknown {
+  if (typeof value === 'string') return redactDiagnosticText(value);
+  if (value === null || typeof value === 'number' || typeof value === 'boolean') return value;
+  if (typeof value === 'undefined') return '[undefined]';
+  if (typeof value === 'bigint') return String(value);
+  if (typeof value !== 'object') return redactDiagnosticText(value);
+  if (depth >= 6) return '[depth limit]';
+  if (seen.has(value)) return '[circular]';
+  seen.add(value);
+  try {
+    if (value instanceof Error) {
+      const output: Record<string, unknown> = {
+        name: redactDiagnosticText(value.name),
+        message: redactDiagnosticText(value.message),
+        stack: redactDiagnosticText(value.stack ?? ''),
+      };
+      for (const key of Object.keys(value).slice(0, 100)) {
+        if (key === 'name' || key === 'message' || key === 'stack') continue;
+        if (SECRET_PROPERTY.test(key)) { output[key] = '[redacted]'; continue; }
+        const descriptor = Object.getOwnPropertyDescriptor(value, key);
+        if (descriptor && Object.prototype.hasOwnProperty.call(descriptor, 'value')) {
+          output[key] = redactDiagnosticValue(descriptor.value, depth + 1, seen);
+        }
+      }
+      return output;
+    }
+    if (Array.isArray(value)) return value.slice(0, 50).map(item => redactDiagnosticValue(item, depth + 1, seen));
+    const output: Record<string, unknown> = {};
+    for (const key of Object.keys(value).slice(0, 100)) {
+      if (SECRET_PROPERTY.test(key)) { output[key] = '[redacted]'; continue; }
+      const descriptor = Object.getOwnPropertyDescriptor(value, key);
+      if (descriptor && Object.prototype.hasOwnProperty.call(descriptor, 'value')) {
+        output[key] = redactDiagnosticValue(descriptor.value, depth + 1, seen);
+      }
+    }
+    return output;
+  } catch {
+    return '[unavailable]';
+  } finally {
+    seen.delete(value);
+  }
+}
+
 /** Ring buffer of console output, errors, network and terminal lines. */
 export class DevLog {
   readonly entries: LogEntry[] = [];
@@ -12,7 +69,15 @@ export class DevLog {
     this.maxEntries = Number.isSafeInteger(options.maxEntries) && (options.maxEntries ?? 0) > 0 ? Math.min(50_000, options.maxEntries!) : 5_000;
   }
   add(source: string, level: LogEntry['level'], text: string, at = Date.now(), metadata: DiagnosticMetadata = {}) {
-    const entry: LogEntry = { seq: ++this.sequence, at, source: String(source || 'runtime').slice(0,80), level, text: String(text ?? '').slice(0,12_000), ...metadata };
+    const safeMetadata = redactDiagnosticValue(metadata) as DiagnosticMetadata;
+    const entry: LogEntry = {
+      seq: ++this.sequence,
+      at,
+      source: redactDiagnosticText(source || 'runtime').slice(0, 80),
+      level,
+      text: redactDiagnosticText(text).slice(0, 12_000),
+      ...safeMetadata,
+    };
     this.entries.push(entry);
     if (this.entries.length > this.maxEntries) { const removed=this.entries.length-this.maxEntries; this.entries.splice(0,removed); this.droppedEntries += removed; }
     for (const f of [...this.subs]) { try { f(); } catch { /* observers cannot break logging */ } }
@@ -25,8 +90,26 @@ export class DevLog {
     return bounded === 0 ? [] : this.entries.filter(e => (!level || e.level === level) && (!source || e.source === source) && e.at > since && e.seq > after).slice(-bounded);
   }
   read(query: { level?: string; source?: string; since?: number; after?: number; limit?: number } = {}) {
-    const entries=this.query(query), after=Number.isSafeInteger(query.after) && (query.after ?? 0)>0 ? query.after! : 0, oldestSeq=this.entries[0]?.seq ?? null;
-    return { entries, nextAfter: entries.at(-1)?.seq ?? after, oldestSeq, latestSeq:this.sequence, totalRetained:this.entries.length, dropped:this.droppedEntries, truncated:after<this.sequence && (oldestSeq===null || after<oldestSeq-1) };
+    const bounded = Math.max(0, Math.min(5_000, Number.isFinite(query.limit) ? Math.trunc(query.limit!) : 100));
+    const after = Number.isSafeInteger(query.after) && (query.after ?? 0) > 0 ? query.after! : 0;
+    const oldestSeq = this.entries[0]?.seq ?? null;
+    // The feed is cursor-based: take the oldest retained entries after the cursor.
+    // Keep query()/logs newest-first for backwards compatibility.
+    const entries = bounded === 0 ? [] : this.entries.filter(entry =>
+      (!query.level || entry.level === query.level) &&
+      (!query.source || entry.source === query.source) &&
+      entry.at > (query.since ?? 0) &&
+      entry.seq > after,
+    ).slice(0, bounded);
+    return {
+      entries,
+      nextAfter: entries.at(-1)?.seq ?? after,
+      oldestSeq,
+      latestSeq: this.sequence,
+      totalRetained: this.entries.length,
+      dropped: this.droppedEntries,
+      truncated: after < this.sequence && (oldestSeq === null || after < oldestSeq - 1),
+    };
   }
   get stats() { return { oldestSeq:this.entries[0]?.seq ?? null, latestSeq:this.sequence, totalRetained:this.entries.length, dropped:this.droppedEntries }; }
 }
@@ -48,10 +131,13 @@ export function previewDiagnosticsScript(options: PreviewDiagnosticsOptions): st
     '(() => {',
     'const cfg=' + config + '; if(window.__browserRuntimeDiagnostics?.session===cfg.session)return;',
     'const state={session:cfg.session,sequence:0};Object.defineProperty(window,"__browserRuntimeDiagnostics",{value:state});',
-    'const redact=v=>String(v??"").replace(/\\b((?:api[_-]?key|access[_-]?token|refresh[_-]?token|token|password|passwd|secret|client[_-]?secret|authorization)\\s*[:=]\\s*)[^\\s,;]+/gi,"$1[redacted]").replace(/\\bBearer\\s+[A-Za-z0-9._~+\\/-]+=*/gi,"Bearer [redacted]");',
+    'const redactDiagnosticText=' + redactDiagnosticText.toString() + ';',
+    'const SECRET_PROPERTY=/api[_-]?key|x[_-]?api[_-]?key|authorization|proxy-authorization|cookie|set-cookie|password|passwd|secret|access[_-]?token|refresh[_-]?token|id[_-]?token|token|credential/i;',
+    'const redactDiagnosticValue=' + redactDiagnosticValue.toString() + ';',
+    'const redact=redactDiagnosticText;',
     'const safeUrl=v=>{try{const u=new URL(String(v||location.href),location.href);u.username="";u.password="";for(const k of [...u.searchParams.keys()])if(/token|secret|password|auth|key|code|session/i.test(k))u.searchParams.set(k,"[redacted]");return u.href.slice(0,2048)}catch{return redact(v).slice(0,2048)}};',
-    'const describe=(v,d=0)=>{if(v instanceof Error)return{name:v.name,message:redact(v.message).slice(0,2000),stack:redact(v.stack||"").slice(0,8000)};if(typeof v==="string")return redact(v).slice(0,3000);if(v===null||["number","boolean"].includes(typeof v))return v;if(typeof v==="undefined")return"[undefined]";if(d>=3)return"[depth limit]";if(Array.isArray(v))return v.slice(0,20).map(x=>describe(x,d+1));if(typeof v==="object"){const o={};for(const k of Object.keys(v).slice(0,30)){if(/authorization|cookie|password|secret|token|credential/i.test(k)){o[k]="[redacted]";continue}const p=Object.getOwnPropertyDescriptor(v,k);if(p&&"value"in p)o[k]=describe(p.value,d+1)}return o}return redact(v).slice(0,1000)};',
-    'const send=(level,category,message,extra={})=>{try{const data={type:"browser-runtime-diagnostic",version:1,session:cfg.session,id:"br-"+(++state.sequence),at:Date.now(),level,category,source:cfg.source,message:redact(message).slice(0,4000),url:safeUrl(location.href),...extra};if(JSON.stringify(data).length>14000){data.stack=typeof data.stack==="string"?data.stack.slice(0,4000):undefined;data.details="[details omitted]";data.message=data.message.slice(0,2000)}parent.postMessage(data,cfg.parentOrigin)}catch{}};',
+    'const describe=v=>redactDiagnosticValue(v);',
+    'const send=(level,category,message,extra={})=>{try{const safeExtra={};for(const key of Object.keys(extra||{}))safeExtra[key]=redactDiagnosticValue(extra[key]);const data={type:"browser-runtime-diagnostic",version:1,session:cfg.session,id:"br-"+(++state.sequence),at:Date.now(),level,category,source:cfg.source,message:redact(message).slice(0,4000),url:safeUrl(location.href),...safeExtra};if(JSON.stringify(data).length>14000){data.stack=typeof data.stack==="string"?data.stack.slice(0,4000):undefined;data.details="[details omitted]";data.message=data.message.slice(0,2000)}parent.postMessage(data,cfg.parentOrigin)}catch{}};',
     'for(const method of ["debug","log","info","warn","error","trace","assert","table"]){const native=console[method];if(typeof native!=="function")continue;try{console[method]=function(...args){try{Reflect.apply(native,console,args)}catch{}if(method==="assert"&&args[0])return;const values=method==="assert"?args.slice(1):args;const level=method==="error"||method==="assert"?"error":method==="warn"?"warn":method==="debug"?"debug":method==="info"?"info":"log";const details=values.slice(0,12).map(describe);const error=values.find(v=>v instanceof Error);send(level,"console",values.map(v=>typeof v==="string"?redact(v):v instanceof Error?redact(v.stack||v.message):JSON.stringify(describe(v))).join(" "),{...(error?.stack?{stack:redact(error.stack).slice(0,8000)}:{}),details})}}catch{}}',
     'addEventListener("error",e=>{const t=e.target;if(t&&t!==window){const url=t.src||t.href||"";send("error","resource","Resource failed to load"+(url?": "+safeUrl(url):""),{url:safeUrl(url||location.href),details:{tag:t.tagName||"unknown"}});return}send("error","exception",e.message||e.error?.message||"Uncaught browser exception",{url:safeUrl(e.filename||location.href),...(Number.isSafeInteger(e.lineno)&&e.lineno>0?{line:e.lineno}:{}),...(Number.isSafeInteger(e.colno)&&e.colno>0?{column:e.colno}:{}),...(e.error?.stack?{stack:redact(e.error.stack).slice(0,8000)}:{})})},true);',
     'addEventListener("unhandledrejection",e=>{const r=describe(e.reason);send("error","unhandled-rejection",typeof r==="string"?r:JSON.stringify(r),{...(r&&typeof r==="object"&&r.stack?{stack:r.stack}:{}),details:r})});',
@@ -64,8 +150,209 @@ export function previewDiagnosticsScript(options: PreviewDiagnosticsOptions): st
   return '<script data-browser-runtime-diagnostics-v1>' + code + '</script>';
 }
 
-/** Starter pages wait for an authenticated parent-origin/session handshake. */
-export const previewHook = '<script data-browser-runtime-diagnostics>(function(){try{if(window.__browserRuntimeDiagnostics)return;Object.defineProperty(window,"__browserRuntimeDiagnostics",{value:{source:"preview-hook"}});var targetOrigin="",session="",seq=0;function send(level,category,message,extra){if(!targetOrigin||!session)return;try{parent.postMessage({type:"browser-runtime-diagnostic",version:1,session:session,id:"br-"+(++seq),at:Date.now(),level:level,category:category,source:"preview",message:String(message).slice(0,4000),url:location.href,...(extra||{})},targetOrigin)}catch{}}addEventListener("message",function(e){var d=e.data;if(e.source!==parent||e.origin==="null"||d?.type!=="browser-runtime-diagnostics-handshake"||d.version!==1||typeof d.session!=="string"||!/^[a-z0-9._-]{8,128}$/i.test(d.session))return;targetOrigin=e.origin;session=d.session;send("info","lifecycle","Preview diagnostics connected")});for(const method of ["log","info","warn","error","debug"]){const native=console[method];console[method]=function(...args){try{Reflect.apply(native,console,args)}catch{}const level=method==="error"?"error":method==="warn"?"warn":method==="info"?"info":method==="debug"?"debug":"log";send(level,"console",args.map(x=>x instanceof Error?(x.stack||x.message):String(x)).join(" "))}}addEventListener("error",e=>{const t=e.target;if(t&&t!==window){send("error","resource","Resource failed to load",{url:String(t.src||t.href||location.href)});return}send("error","exception",e.message||"Uncaught exception",{url:e.filename||location.href,line:e.lineno,column:e.colno,stack:e.error&&e.error.stack})},true);addEventListener("unhandledrejection",e=>send("error","unhandled-rejection",e.reason&&e.reason.stack||String(e.reason)))}catch{}})();</script>';
+/**
+ * Build a starter hook for a host that knows its exact parent origin.
+ * The compatibility export below is intentionally inert: an arbitrary embedding
+ * page must never be allowed to authenticate itself as a diagnostics receiver.
+ */
+export function previewHookForParent(parentOrigin: string): string {
+  let trustedOrigin = '';
+  if (parentOrigin) {
+    try {
+      const parsed = new URL(parentOrigin);
+      if (!['http:', 'https:'].includes(parsed.protocol) ||
+          parsed.origin !== parentOrigin || parsed.username || parsed.password) throw new Error();
+      trustedOrigin = parsed.origin;
+    } catch {
+      throw new Error('preview hook parentOrigin must be an exact HTTP(S) origin');
+    }
+  }
+  if (!trustedOrigin) {
+    return '<script data-browser-runtime-diagnostics>/* diagnostics relay disabled: configure a trusted parent origin */</script>';
+  }
+
+  const script = String.raw`(function () {
+    try {
+      var trustedOrigin = __TRUSTED_PARENT_ORIGIN__;
+      if (!trustedOrigin || window.__browserRuntimeDiagnostics) return;
+      var session = '', sequence = 0, pendingDiagnostics = [], maxPendingDiagnostics = 100, dropped = 0;
+      var state = { source: 'preview-hook', connected: false, pending: 0, droppedBeforeHandshake: 0 };
+      try { Object.defineProperty(window, '__browserRuntimeDiagnostics', { value: state, configurable: true }); }
+      catch (_) { window.__browserRuntimeDiagnostics = state; }
+
+      var secretKey = /api[_-]?key|x[_-]?api[_-]?key|authorization|proxy-authorization|cookie|set-cookie|password|passwd|secret|access[_-]?token|refresh[_-]?token|id[_-]?token|token|credential/i;
+      function redact(value) {
+        var text = String(value == null ? '' : value);
+        text = text.replace(/(["']?(?:authorization|proxy-authorization)["']?\s*[:=]\s*)(?:"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|[^\r\n,;}]+)/gi, '$1[redacted]');
+        text = text.replace(/(["']?(?:api[_-]?key|x[_-]?api[_-]?key|access[_-]?token|refresh[_-]?token|id[_-]?token|token|password|passwd|secret|client[_-]?secret|cookie|set-cookie|credential|credentials)["']?\s*[:=]\s*)(?:"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|[^\s,;}\]]+)/gi, '$1[redacted]');
+        return text.replace(/\bBearer\s+[A-Za-z0-9._~+\/-]+=*/gi, 'Bearer [redacted]');
+      }
+      function describe(value, depth, seen) {
+        depth = depth || 0;
+        seen = seen || new WeakSet();
+        if (typeof value === 'string') return redact(value).slice(0, 3000);
+        if (value === null || typeof value === 'number' || typeof value === 'boolean') return value;
+        if (typeof value === 'undefined') return '[undefined]';
+        if (typeof value !== 'object') return redact(value);
+        if (depth >= 5) return '[depth limit]';
+        if (seen.has(value)) return '[circular]';
+        seen.add(value);
+        try {
+          if (value instanceof Error) {
+            var errorOutput = { name: redact(value.name), message: redact(value.message), stack: redact(value.stack || '') };
+            Object.keys(value).slice(0, 40).forEach(function (key) {
+              if (key === 'name' || key === 'message' || key === 'stack') return;
+              if (secretKey.test(key)) { errorOutput[key] = '[redacted]'; return; }
+              var descriptor = Object.getOwnPropertyDescriptor(value, key);
+              if (descriptor && Object.prototype.hasOwnProperty.call(descriptor, 'value')) {
+                errorOutput[key] = describe(descriptor.value, depth + 1, seen);
+              }
+            });
+            return errorOutput;
+          }
+          if (Array.isArray(value)) return value.slice(0, 30).map(function (item) { return describe(item, depth + 1, seen); });
+          var output = {};
+          Object.keys(value).slice(0, 40).forEach(function (key) {
+            if (secretKey.test(key)) { output[key] = '[redacted]'; return; }
+            var descriptor = Object.getOwnPropertyDescriptor(value, key);
+            if (descriptor && Object.prototype.hasOwnProperty.call(descriptor, 'value')) {
+              output[key] = describe(descriptor.value, depth + 1, seen);
+            }
+          });
+          return output;
+        } catch (_) {
+          return '[unavailable]';
+        } finally {
+          seen.delete(value);
+        }
+      }
+      function safeUrl(value) {
+        try {
+          var url = new URL(String(value || location.href), location.href);
+          url.username = '';
+          url.password = '';
+          Array.from(url.searchParams.keys()).forEach(function (key) {
+            if (/token|secret|password|auth|key|code|session/i.test(key)) url.searchParams.set(key, '[redacted]');
+          });
+          return redact(url.href).slice(0, 2048);
+        } catch (_) {
+          return redact(value).slice(0, 2048);
+        }
+      }
+      function post(payload) {
+        if (!session) return;
+        try {
+          payload.session = session;
+          parent.postMessage(payload, trustedOrigin);
+          state.connected = true;
+          state.pending = pendingDiagnostics.length;
+        } catch (_) {}
+      }
+      function deliver(payload) {
+        if (!session) {
+          if (pendingDiagnostics.length < maxPendingDiagnostics) pendingDiagnostics.push(payload);
+          else {
+            dropped++;
+            state.droppedBeforeHandshake = dropped;
+          }
+          state.pending = pendingDiagnostics.length;
+          return;
+        }
+        post(payload);
+      }
+      function send(level, category, message, extra) {
+        try {
+          var payload = {
+            type: 'browser-runtime-diagnostic',
+            version: 1,
+            id: 'br-' + (++sequence),
+            at: Date.now(),
+            level: level,
+            category: category,
+            source: 'preview',
+            message: redact(message).slice(0, 4000),
+            url: safeUrl(location.href)
+          };
+          Object.keys(extra || {}).forEach(function (key) { payload[key] = describe(extra[key]); });
+          if (JSON.stringify(payload).length > 14000) {
+            payload.message = payload.message.slice(0, 2000);
+            payload.details = '[details omitted]';
+            if (typeof payload.stack === 'string') payload.stack = payload.stack.slice(0, 4000);
+          }
+          deliver(payload);
+        } catch (_) {}
+      }
+      function flush() {
+        var buffered = pendingDiagnostics.splice(0);
+        state.pending = 0;
+        for (var index = 0; index < buffered.length; index++) post(buffered[index]);
+        if (dropped) {
+          post({
+            type: 'browser-runtime-diagnostic', version: 1, id: 'br-' + (++sequence),
+            at: Date.now(), level: 'warn', category: 'diagnostics', source: 'preview',
+            message: 'Some diagnostics exceeded the pre-handshake buffer limit',
+            details: { dropped: dropped }
+          });
+        }
+      }
+
+      addEventListener('message', function (event) {
+        var data = event.data;
+        if (session || event.source !== parent || event.origin !== trustedOrigin ||
+            !data || data.type !== 'browser-runtime-diagnostics-handshake' || data.version !== 1 ||
+            typeof data.session !== 'string' || !/^[a-z0-9._-]{8,128}$/i.test(data.session)) return;
+        session = data.session;
+        flush();
+        send('info', 'lifecycle', 'Preview diagnostics connected');
+      });
+
+      ['debug', 'log', 'info', 'warn', 'error'].forEach(function (method) {
+        var native = console[method];
+        if (typeof native !== 'function') return;
+        try {
+          console[method] = function () {
+            var args = Array.prototype.slice.call(arguments);
+            try { Reflect.apply(native, console, args); } catch (_) {}
+            var level = method === 'error' ? 'error' : method === 'warn' ? 'warn' :
+              method === 'info' ? 'info' : method === 'debug' ? 'debug' : 'log';
+            var details = args.slice(0, 12).map(function (value) { return describe(value); });
+            send(level, 'console', details.map(function (value) {
+              return typeof value === 'string' ? value : JSON.stringify(value);
+            }).join(' '), { details: details });
+          };
+        } catch (_) {}
+      });
+
+      addEventListener('error', function (event) {
+        var target = event.target;
+        if (target && target !== window) {
+          var resourceUrl = target.src || target.href || '';
+          send('error', 'resource', 'Resource failed to load' + (resourceUrl ? ': ' + safeUrl(resourceUrl) : ''), {
+            url: safeUrl(resourceUrl || location.href),
+            details: { tag: target.tagName || 'unknown' }
+          });
+          return;
+        }
+        send('error', 'exception', event.message || (event.error && event.error.message) || 'Uncaught browser exception', {
+          url: safeUrl(event.filename || location.href),
+          line: event.lineno,
+          column: event.colno,
+          stack: event.error && event.error.stack
+        });
+      }, true);
+      addEventListener('unhandledrejection', function (event) {
+        var reason = describe(event.reason);
+        send('error', 'unhandled-rejection',
+          typeof reason === 'string' ? reason : JSON.stringify(reason), { details: reason, stack: reason && reason.stack });
+      });
+    } catch (_) {}
+  })();`.replace('__TRUSTED_PARENT_ORIGIN__', JSON.stringify(trustedOrigin));
+
+  return '<script data-browser-runtime-diagnostics>' + script + '</script>';
+}
+
+/** Safe compatibility default: no arbitrary parent is permitted to receive diagnostics. */
+export const previewHook = previewHookForParent('');
 
 export function watchPreview(log: DevLog, host: HTMLElement, options: { origin?: string; session?: string } = {}) {
   const session = options.session || (typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : 'br-' + Date.now().toString(36) + Math.random().toString(36).slice(2));

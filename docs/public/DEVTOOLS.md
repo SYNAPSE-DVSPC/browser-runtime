@@ -9,7 +9,7 @@
 - `remoteBrowser(...).tools`: navigate, snapshot, click, fill, evaluate, screenshot, logs, dialog. Acts on the session the person sees.
 - Node: `const a = await connectAgent(url, token)` (`browser-runtime/agent-client`), then `a.command('snapshot')`. Separate session.
 
-Your own app: `agentTools(vivariRuntime, new DevLog())` and `watchPreview(log, element)`.
+Your own app: `agentTools(vivariRuntime, new DevLog())` and `watchPreview(log, element)`. For a starter HTML document hosted by a known parent, insert `previewHookForParent("https://your-exact-parent-origin.example")`; do not use the inert `previewHook` compatibility default expecting it to relay.
 
 ## Preview diagnostics
 

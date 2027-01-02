@@ -42,7 +42,7 @@ const rt = await BrowserRuntime.create({
 - `exec(command, args?, { timeoutMs? })`: returns `RuntimeProcess`, with stdout/stderr streams, `wait()` and `kill()`.
 - `timeoutMs` is the default for JavaScript process execution; `npmTimeoutMs` independently configures npm install/script operations (default 120 seconds). Per-command `exec(..., { timeoutMs })` overrides either default.
 - `shell(line)`: runs the supported limited shell grammar (`&&`, `;`, `>`, `>>` and quoted args).
-- `onPort(callback)`, `waitForPort(port, timeoutMs?)`, `request(port, path, options)` supports a `method`, `headers`, string or `Uint8Array` `body`, and optional `timeoutMs`. The legacy `request(port, path, method, timeoutMs)` form remains supported.
+- `onPort(callback)`, `waitForPort(port, timeoutMs?)`, `request(port, path, options)` supports a `method`, `headers`, and a `body` supplied as a string, `Uint8Array`, synchronous iterable, or asynchronous iterable of string/`Uint8Array` chunks. Iterable bodies are consumed before dispatch and capped at 16 MiB; chunk boundaries are preserved for the in-runtime request object. Empty bodies are supported. The legacy `request(port, path, method, timeoutMs)` form remains supported.
 - `bootstrap(template)`, `inspect()`, `save(name?)`, `load(name?)`, `dispose()`.
 
 By default, the runtime enforces a 16 MiB per-file limit, 128 MiB total workspace size and 20,000 files; use the options to lower or raise these limits deliberately. `VirtualFS` used directly has no limits unless its constructor receives them. Watchers report the mutation path; recursive removal and restore emit a single root event, not one event per descendant.
@@ -60,7 +60,7 @@ A request timeout rejects that request only; it does not terminate the server pr
 - `PreviewRuntime`: preview URL and iframe attachment capabilities.
 - `DevRuntime`: common process and port-preview subset.
 
-Capabilities are intentionally not assumed to exist on every backend. The worker engine uses start-time filesystem snapshots; conflicting writes to the same path are rejected rather than silently overwritten, but a running process does not observe arbitrary live changes from other processes.
+Capabilities are intentionally not assumed to exist on every backend. The worker engine uses start-time filesystem snapshots; conflicting writes to the same path are rejected rather than silently overwritten, but a running process does not observe arbitrary live changes from other processes. Its in-runtime HTTP request object supports both `req.on("data"/"end", ...)` and `for await (const chunk of req)`; iterable request bodies preserve their supplied chunk boundaries.
 
 ## Configured project lifecycle
 
