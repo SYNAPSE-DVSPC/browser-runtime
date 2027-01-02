@@ -122,7 +122,7 @@ JS = r"""async () => {
   if (!runtimeInfo.cwd.endsWith('/server') || !runtimeInfo.entrypoint.endsWith('/server/index.ts') || !runtimeInfo.dist.endsWith('/dist') || !runtimeInfo.src.endsWith('/src') || !runtimeInfo.data.endsWith('/data')) {
     throw new Error('runtime module locations were not resolved independently of process.cwd(): ' + JSON.stringify(runtimeInfo));
   }
-  if (!startupDiagnostic || startupDiagnostic.details.scriptEntrypointPath !== '/app/server/index.ts' || startupDiagnostic.details.scriptEntrypointExists !== true) {
+  if (!startupDiagnostic || startupDiagnostic.details.scriptEntrypointPath !== '/app/server/index.ts' || startupDiagnostic.details.scriptEntrypointExists !== true || startupDiagnostic.details.alternateEntrypointPath !== '/app/server/index.js' || startupDiagnostic.details.alternateEntrypointExists !== true) {
     throw new Error('Vivari did not report the exact npm start entrypoint: ' + JSON.stringify(startupDiagnostic));
   }
   out.moduleRelativePaths = { buildCwd: '/app', startCwd: runtimeInfo.cwd, entrypoint: runtimeInfo.entrypoint, vueStatus: vue.status, data: data.body };
