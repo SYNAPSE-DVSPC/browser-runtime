@@ -44,7 +44,7 @@ jobs:
         with:
           node-version: 26
           cache: npm
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: '3.12'
       - run: python -m pip install -r requirements-test.txt
@@ -65,7 +65,7 @@ jobs:
         with:
           node-version: 26
           cache: npm
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: '3.12'
       - run: python -m pip install -r requirements-test.txt
@@ -87,7 +87,7 @@ jobs:
         with:
           node-version: 26
           cache: npm
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: '3.12'
       - run: python -m pip install -r requirements-test.txt
