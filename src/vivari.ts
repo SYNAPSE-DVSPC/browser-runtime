@@ -14,6 +14,50 @@ export interface VivariLike {
 export interface VivariDiagnostic { level: 'debug' | 'log' | 'info' | 'warn' | 'error'; category: string; source: string; message: string; details?: Record<string, unknown> }
 export interface VivariRuntimeOptions { maxOutputChars?: number; maxProcesses?: number; defaultTimeoutMs?: number; maxExecutionTimeoutMs?: number; onDiagnostic?: (event: VivariDiagnostic) => void }
 
+const VIVARI_NPM_SCRIPTS = new Set(['build', 'dev', 'preview', 'start', 'test']);
+const VIVARI_NODE_LAUNCHERS = new Set(['node', 'node.exe', 'tsx', 'ts-node', 'ts-node-esm', 'bun', 'deno']);
+const VIVARI_ENTRYPOINT_EXTENSION = /\\.(?:[cm]?js|[cm]?ts|tsx|jsx)$/i;
+
+function shellTokens(segment: string): string[] {
+  return (segment.match(/\"[^\"]*\"|'[^']*'|[^\\s]+/g) ?? []).map(token => {
+    if ((token.startsWith('\"') && token.endsWith('\"')) || (token.startsWith(\"'\") && token.endsWith(\"'\"))) return token.slice(1, -1);
+    return token;
+  });
+}
+
+function resolveNpmEntrypoint(command: string, baseCwd: string) {
+  let cwd = baseCwd;
+  for (const segment of command.split(/&&|\\|\\||[;|]/g)) {
+    const tokens = shellTokens(segment);
+    if (!tokens.length) continue;
+    const executable = tokens[0].split(/[\\\\/]/).at(-1)?.toLowerCase();
+    if (executable === 'cd') {
+      const target = tokens[1];
+      if (!target || target === '~' || target.includes(String.fromCharCode(36)) || target.includes(String.fromCharCode(96))) continue;
+      try { cwd = VirtualFS.resolve(cwd, target); } catch { /* retain last known directory */ }
+      continue;
+    }
+    const launcherIndex = tokens.findIndex(token => VIVARI_NODE_LAUNCHERS.has(token.split(/[\\\\/]/).at(-1)?.toLowerCase() ?? ''));
+    if (launcherIndex < 0) continue;
+    const args = tokens.slice(launcherIndex + 1);
+    for (let index = 0; index < args.length; index++) {
+      const argument = args[index];
+      if (argument === '-e' || argument === '--eval' || argument === '-p' || argument === '--print') break;
+      if (argument.startsWith('-')) {
+        if (['-r', '--require', '--import', '--loader', '--conditions'].includes(argument)) index++;
+        continue;
+      }
+      if (VIVARI_ENTRYPOINT_EXTENSION.test(argument)) return { entrypoint: argument, absolutePath: VirtualFS.resolve(cwd, argument), cwd };
+    }
+  }
+  return undefined;
+}
+
+function npmScriptName(args: string[]): string | undefined {
+  const name = args[0] === 'run' || args[0] === 'run-script' ? args[1] : args[0];
+  return name && VIVARI_NPM_SCRIPTS.has(name) ? name : undefined;
+}
+
 /** Full-VM backend. stderr arrives merged into stdout. Shell isolation is provided by the VM, not this path guard. */
 export class VivariRuntime implements DevRuntime {
   readonly capabilities = ['vm-shell', 'process-spawn', 'workspace-filesystem', 'npm-package-manager', 'port-preview', 'live-preview-attachment'] as const;
@@ -46,6 +90,77 @@ export class VivariRuntime implements DevRuntime {
   private diagnostic(level: VivariDiagnostic['level'], category: string, message: string, details?: Record<string, unknown>) {
     try { this.options.onDiagnostic?.({ level, category, source: 'vivari.' + category, message: redactDiagnosticText(message).slice(0, 8000), ...(details ? { details: redactDiagnosticValue(details) as Record<string, unknown> } : {}) }); } catch { /* diagnostics are observational and cannot affect VM operation */ }
   }
+  /**
+   * Resolve npm lifecycle scripts to the source or compiled entrypoint they invoke.
+   * This is observational: inspection failures never prevent project startup.
+   */
+  private async diagnoseNpmScript(scriptName: string, context: { cwd?: string; execution?: 'process' | 'shell'; processId?: string; shellId?: string; cwdKnown?: boolean } = {}) {
+    const cwd = VirtualFS.resolve('/', context.cwd ?? this.cwd);
+    const details: Record<string, unknown> = {
+      packageManager: 'npm', scriptName,
+      cwd: context.cwdKnown === false ? undefined : cwd,
+      initialProjectCwd: this.cwd,
+      packageJson: context.cwdKnown === false ? undefined : VirtualFS.resolve(cwd, 'package.json'),
+      execution: context.execution ?? 'process', cwdKnown: context.cwdKnown !== false,
+      ...(context.processId ? { processId: context.processId } : {}),
+      ...(context.shellId ? { shellId: context.shellId } : {}),
+    };
+    if (context.cwdKnown === false) {
+      this.diagnostic('warn', 'process', 'Vivari npm script observed, but its interactive shell directory could not be resolved', details);
+      return;
+    }
+    if (cwd !== this.cwd && !cwd.startsWith(this.cwd === '/' ? '/' : this.cwd + '/')) {
+      this.diagnostic('warn', 'process', 'Vivari npm script runs outside the configured project root; entrypoint inspection was skipped', details);
+      return;
+    }
+    try {
+      const packageJsonPath = VirtualFS.resolve(cwd, 'package.json');
+      const raw = await this.vm.fs.readFile(packageJsonPath, 'utf-8');
+      const manifest = JSON.parse(raw) as { scripts?: Record<string, unknown> };
+      const script = manifest?.scripts?.[scriptName];
+      if (typeof script !== 'string' || !script.trim()) {
+        this.diagnostic('warn', 'process', 'Vivari npm lifecycle script is missing from package.json', details);
+        return;
+      }
+      const entrypoint = resolveNpmEntrypoint(script, cwd);
+      let entrypointExists: boolean | null = null;
+      if (entrypoint && this.vm.fs.stat) {
+        try {
+          const stat = await this.vm.fs.stat(entrypoint.absolutePath);
+          const isFile = typeof stat.isFile === 'function' ? stat.isFile() : stat.isFile;
+          entrypointExists = isFile === true;
+        } catch { entrypointExists = false; }
+      }
+      this.diagnostic('info', 'process', 'Vivari npm lifecycle script resolved from package.json', {
+        ...details, packageJson: packageJsonPath, scriptCommand: redactDiagnosticText(script).slice(0, 2000),
+        ...(entrypoint ? {
+          scriptEntrypoint: entrypoint.entrypoint, scriptEntrypointPath: entrypoint.absolutePath,
+          scriptEntrypointCwd: entrypoint.cwd, scriptEntrypointExists: entrypointExists,
+        } : { scriptEntrypoint: null }),
+      });
+    } catch {
+      this.diagnostic('warn', 'process', 'Vivari could not inspect package.json before npm script startup', details);
+    }
+  }
+  private observeShellCommandLine(line: string, shellId: string, state: { cwd: string; cwdKnown: boolean }) {
+    for (const segment of line.split(/&&|\\|\\||[;|]/g)) {
+      const tokens = shellTokens(segment);
+      if (!tokens.length) continue;
+      const executable = tokens[0].split(/[\\\\/]/).at(-1)?.toLowerCase();
+      if (executable === 'cd') {
+        const target = tokens[1];
+        if (!target || target === '~' || target.includes(String.fromCharCode(36)) || target.includes(String.fromCharCode(96))) state.cwdKnown = false;
+        else if (state.cwdKnown) { try { state.cwd = VirtualFS.resolve(state.cwd, target); } catch { state.cwdKnown = false; } }
+        continue;
+      }
+      if (executable !== 'npm') continue;
+      let args = tokens.slice(1), cwd = state.cwd;
+      if (args[0] === '--prefix' && args[1]) { try { cwd = VirtualFS.resolve(cwd, args[1]); } catch { state.cwdKnown = false; } args = args.slice(2); }
+      const name = npmScriptName(args);
+      if (name) void this.diagnoseNpmScript(name, { cwd, cwdKnown: state.cwdKnown, execution: 'shell', shellId });
+    }
+  }
+
   private diagnosticOutput(source: string, chunk: string, details: Record<string, unknown> = {}) {
     const clean = chunk.replace(/\x1b\[[0-9;?]*[A-Za-z]/g, '').replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, '');
     for (const line of clean.split(/\r?\n/).filter(value => value.trim())) {
@@ -185,8 +300,30 @@ export class VivariRuntime implements DevRuntime {
       try { write(d); } catch { /* terminal subscribers are observational */ }
     } })).catch(error => this.diagnostic('error', 'shell', 'Vivari shell output stream failed', { shellId, error: String(error) }));
     const input = child.input.getWriter();
+    const shellState = { cwd: this.cwd, cwdKnown: true, line: '', previousWasCR: false, escape: false };
+    const observeInput = (data: string) => {
+      for (const character of data) {
+        if (character === '\\r' || character === '\\n') {
+          if (character === '\\n' && shellState.previousWasCR) { shellState.previousWasCR = false; continue; }
+          const line = shellState.line; shellState.line = ''; shellState.previousWasCR = character === '\\r';
+          if (line.trim()) this.observeShellCommandLine(line, shellId, shellState);
+          continue;
+        }
+        shellState.previousWasCR = false;
+        if (character === '\\x1b') { shellState.escape = true; continue; }
+        if (shellState.escape) { if (character === '[') continue; if (/[A-Za-z~]/.test(character)) shellState.escape = false; continue; }
+        if (character === '\\x7f' || character === '\\b') { shellState.line = shellState.line.slice(0, -1); continue; }
+        if (character.charCodeAt(0) < 32) continue;
+        if (shellState.line.length < 4096) shellState.line += character;
+        else { shellState.line = ''; shellState.cwdKnown = false; }
+      }
+    };
     return {
-      send: (d: string) => { if (this.disposed) return Promise.reject(new Error('runtime disposed')); return input.write(d); },
+      send: (d: string) => {
+        if (this.disposed) return Promise.reject(new Error('runtime disposed'));
+        observeInput(d);
+        return input.write(d);
+      },
       resize: (c: number, r: number) => { if (!this.disposed) child.resize({ cols: c, rows: r }); },
       exit: child.exit,
       kill: () => child.kill(),
@@ -259,6 +396,8 @@ export class VivariRuntime implements DevRuntime {
     const p = new RuntimeProcess(`v${this.nextId++}`, [command, ...args].join(' '));
     const startedAt = Date.now();
     this.diagnostic('info', 'process', 'Vivari process requested', { processId: p.processId, command, argumentCount: args.length });
+    const npmScript = command === 'npm' ? npmScriptName(args) : undefined;
+    if (npmScript) void this.diagnoseNpmScript(npmScript, { cwd: this.cwd, execution: 'process', processId: p.processId });
     const requestedTimeout = opts.timeoutMs ?? this.options.defaultTimeoutMs;
     if (requestedTimeout !== undefined && (!Number.isFinite(requestedTimeout) || requestedTimeout <= 0)) throw new RangeError('timeoutMs must be a positive finite number');
     const timeoutMs = requestedTimeout === undefined ? undefined : Math.min(requestedTimeout, this.options.maxExecutionTimeoutMs ?? 300_000);
@@ -284,7 +423,7 @@ export class VivariRuntime implements DevRuntime {
       const code = await child.exit;
       await Promise.race([drained, new Promise(r => setTimeout(r, 500))]);
       p.settle(code === 0 ? 'completed' : 'failed', code);
-      this.diagnostic(code === 0 ? 'info' : 'error', 'process', 'Vivari process exited', { processId: p.processId, command, exitCode: code, status: p.status, durationMs: Date.now() - startedAt });
+      this.diagnostic(code === 0 ? 'info' : 'error', 'process', 'Vivari process exited', { processId: p.processId, command, cwd: this.cwd, exitCode: code, status: p.status, durationMs: Date.now() - startedAt });
     }).catch(e => { p.fail('runtime-error', String(e)); this.diagnostic('error', 'process', 'Vivari process could not start or complete', { processId: p.processId, command, error: String(e), durationMs: Date.now() - startedAt }); });
     return p;
   }
