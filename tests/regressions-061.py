@@ -43,9 +43,11 @@ def main():
             page = browser.new_page()
             page.goto(url, wait_until='domcontentloaded')
 
-            hook_result = page.evaluate("""async () => {
+            hook_result = page.evaluate(r"""async () => {
               const sdk = await import('/dist/browser.js');
-              const hook = sdk.previewHookForParent(location.origin);
+              const parentOrigin = window.location.origin;
+              if (parentOrigin === 'null') throw new Error('regression harness must run on an HTTP(S) origin');
+              const hook = sdk.previewHookForParent(parentOrigin);
               const session = 'trusted-session-061';
               const handshake = { type: 'browser-runtime-diagnostics-handshake', version: 1, session };
               window.__hookMessages = [];
@@ -71,11 +73,11 @@ def main():
               await new Promise(resolve => setTimeout(resolve, 250));
 
               // Malformed, self-sent and sibling-frame handshakes must not flush the queue.
-              frame.contentWindow.postMessage({ ...handshake, session: 'short' }, location.origin);
-              frame.contentWindow.eval('window.postMessage(' + JSON.stringify(handshake) + ', location.origin)');
+              frame.contentWindow.postMessage({ ...handshake, session: 'short' }, parentOrigin);
+              frame.contentWindow.eval('window.postMessage(' + JSON.stringify(handshake) + ', "*")');
               const sibling = document.createElement('iframe');
               sibling.name = 'brSibling';
-              sibling.srcdoc = '<script>parent.frames["brTarget"].postMessage(' + JSON.stringify(handshake) + ', location.origin);<\/script>';
+              sibling.srcdoc = '<script>parent.frames["brTarget"].postMessage(' + JSON.stringify(handshake) + ', "*");<\/script>';
               await new Promise(resolve => { sibling.addEventListener('load', resolve, { once: true }); document.body.append(sibling); });
               await new Promise(resolve => setTimeout(resolve, 150));
               const before = {
@@ -85,7 +87,7 @@ def main():
               };
 
               // Only the actual parent on the allow-listed origin can flush startup events.
-              frame.contentWindow.postMessage(handshake, location.origin);
+              frame.contentWindow.postMessage(handshake, parentOrigin);
               await new Promise(resolve => setTimeout(resolve, 250));
               frame.contentWindow.eval("console.log('post handshake log marker')");
               await new Promise(resolve => setTimeout(resolve, 150));
@@ -118,7 +120,7 @@ def main():
             assert not hook_result['leakedSecret'], hook_result
             print('Chromium previewHook startup queue, strict origin/source checks and pre-relay redaction PASS', flush=True)
 
-            stream_result = page.evaluate("""async () => {
+            stream_result = page.evaluate(r"""async () => {
               const { BrowserRuntime } = await import('/dist/browser.js');
               const runtime = await BrowserRuntime.create({ timeoutMs: 10000 });
               runtime.fs.writeFile('/workspace/server.js', [
