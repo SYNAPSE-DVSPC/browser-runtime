@@ -661,6 +661,94 @@ test('Vivari adapter reports process lifecycle and merged VM output without chan
   await runtime.dispose();
 });
 
+test('Vivari reports the actual npm entrypoint and preserves project cwd across process and shell launches', async () => {
+  const files = new Map([
+    ['/apps/test/package.json', JSON.stringify({ type: 'module', scripts: {
+      build: 'node scripts/build.ts',
+      start: 'cd server && node --experimental-strip-types index.ts',
+    } })],
+    ['/apps/test/scripts/build.ts', 'build fixture'],
+    ['/apps/test/server/index.ts', 'source entrypoint'],
+    ['/apps/test/server/index.js', 'stale compiled entrypoint'],
+  ]);
+  const calls = [], diagnostics = [], events = new Map();
+  const vm = {
+    fs: {
+      mkdir: async () => {},
+      readFile: async path => {
+        if (!files.has(path)) throw Object.assign(new Error('missing'), { code: 'ENOENT' });
+        return files.get(path);
+      },
+      stat: async path => {
+        if (!files.has(path)) throw Object.assign(new Error('missing'), { code: 'ENOENT' });
+        return { isFile: () => true };
+      },
+      readdir: async () => [],
+    },
+    spawn: async (command, args = [], options = {}) => {
+      calls.push({ command, args, cwd: options.cwd });
+      let finish;
+      const exit = new Promise(resolve => { finish = resolve; });
+      const output = command === 'sh'
+        ? new ReadableStream({ start() {} })
+        : new ReadableStream({ start(controller) { controller.close(); finish(0); } });
+      return {
+        output,
+        input: new WritableStream({ write() {} }),
+        exit,
+        kill() { finish(-1); },
+        resize() {},
+      };
+    },
+    on: (name, listener) => {
+      const group = events.get(name) ?? new Set();
+      group.add(listener); events.set(name, group);
+      return () => group.delete(listener);
+    },
+    previewUrl: () => 'https://preview.example/',
+    attachPreview: () => () => {},
+    teardown() {},
+  };
+  const runtime = new VivariRuntime(vm, '/apps/test', { onDiagnostic: event => diagnostics.push(event) });
+  await runtime.exec('npm', ['run', 'build']).wait();
+  await runtime.exec('npm', ['start']).wait();
+  await new Promise(resolve => setTimeout(resolve, 0));
+
+  const directStart = diagnostics.filter(event =>
+    event.message === 'Vivari npm lifecycle script resolved from package.json' &&
+    event.details.execution === 'process' && event.details.scriptName === 'start').at(-1);
+  assert.equal(directStart.details.cwd, '/apps/test');
+  assert.equal(directStart.details.scriptCommand, 'cd server && node --experimental-strip-types index.ts');
+  assert.equal(directStart.details.scriptEntrypoint, 'index.ts');
+  assert.equal(directStart.details.scriptEntrypointPath, '/apps/test/server/index.ts');
+  assert.equal(directStart.details.scriptEntrypointExists, true);
+  assert.ok(calls.filter(call => call.command === 'npm').every(call => call.cwd === '/apps/test'),
+    'build and start must receive the same absolute project cwd');
+
+  // The package can still point to an older compiled file after a source edit.
+  // Diagnostics must follow package.json instead of assuming the edited .ts file runs.
+  files.set('/apps/test/package.json', JSON.stringify({ type: 'module', scripts: { start: 'cd server && node index.js' } }));
+  await runtime.exec('npm', ['start']).wait();
+  await new Promise(resolve => setTimeout(resolve, 0));
+  const compiledStart = diagnostics.filter(event =>
+    event.message === 'Vivari npm lifecycle script resolved from package.json' &&
+    event.details.execution === 'process' && event.details.scriptName === 'start').at(-1);
+  assert.equal(compiledStart.details.scriptEntrypointPath, '/apps/test/server/index.js');
+
+  const shell = await runtime.shell(80, 24, () => {});
+  await shell.send('cd server && npm start\r');
+  await new Promise(resolve => setTimeout(resolve, 0));
+  const shellStart = diagnostics.filter(event =>
+    event.message === 'Vivari npm lifecycle script resolved from package.json' &&
+    event.details.execution === 'shell' && event.details.scriptName === 'start').at(-1);
+  assert.equal(shellStart.details.cwd, '/apps/test/server');
+  assert.equal(shellStart.details.scriptEntrypointPath, '/apps/test/server/index.js');
+  assert.ok(calls.some(call => call.command === 'sh' && call.cwd === '/apps/test'),
+    'interactive shell itself must start at the configured project root');
+
+  await runtime.dispose();
+});
+
 test('production remote browser requires authentication and the package-managed egress policy', async () => {
   await assert.rejects(startBrowserServer({ production: true }), /requires an asynchronous per-session authenticate/);
   const auth = () => ({ userId: 'u', workspaceId: 'w', sessionId: 's' });
