@@ -5,7 +5,7 @@ Notable user-facing changes are recorded here. Detailed engineering notes live i
 ## 0.6.2 — Vivari working-directory and startup diagnostics (2027-01-02)
 
 - Add automatic Vivari npm lifecycle diagnostics for `build`, `dev`, `preview`, `start` and `test`, without requiring an agent diagnostic-tool call.
-- Report the package manifest, declared lifecycle command, immutable project cwd, interactive shell cwd when observable, resolved Node/TypeScript entrypoint and whether that entrypoint exists.
+- Report the package manifest, declared lifecycle command, immutable project cwd, interactive shell cwd when observable, resolved Node/TypeScript entrypoint and whether that entrypoint exists. When a JavaScript entrypoint has a sibling TypeScript source file, the SDK emits a warning with the alternate path rather than assuming the source file is what npm executes.
 - Track simple `cd` command sequences in interactive Vivari shells so `cd server && npm start` reports the server directory and the file actually named in the start script. Dynamic shell paths are explicitly marked unknown rather than guessed.
 - Keep diagnostic inspection observational and bounded to the configured workspace; missing manifests, unsupported command forms and inspection failures do not block process startup. Symlink paths are not followed.
 - Add a runtime regression that distinguishes `server/index.ts` from a stale `server/index.js`, including interactive-shell execution.
