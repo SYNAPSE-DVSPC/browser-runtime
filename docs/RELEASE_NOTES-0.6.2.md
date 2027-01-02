@@ -24,6 +24,7 @@ A second failure mode makes that issue harder to diagnose: the edited TypeScript
 - The regression also confirms a typed `cd server && npm start` reports the server subdirectory.
 - The real Vivari/Chromium test builds from the project root and starts the server from `server/`. Each ESM module resolves its `dist`, `src` and `data` paths relative to its own `import.meta.url`.
 - The browser test requests `/vendor/vue.js` and checks HTTP 200, verifies the SPA index and data file, checks the actual runtime cwd and start entrypoint, and keeps a stale compiled `.js` file that would fail if executed.
+- The IDE Python static server explicitly serves `.mjs` as `text/javascript`; this prevents Windows MIME databases from returning `text/plain` for Pyodide's module entrypoint. The Windows integration probes the asset's HTTP status and MIME type before starting the worker.
 
 ## Application-side fix
 
