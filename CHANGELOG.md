@@ -2,6 +2,16 @@
 
 Notable user-facing changes are recorded here. Detailed engineering notes live in `docs/`.
 
+## 0.6.2 — Vivari working-directory and startup diagnostics (2027-01-02)
+
+- Add automatic Vivari npm lifecycle diagnostics for `build`, `dev`, `preview`, `start` and `test`, without requiring an agent diagnostic-tool call.
+- Report the package manifest, declared lifecycle command, immutable project cwd, interactive shell cwd when observable, resolved Node/TypeScript entrypoint and whether that entrypoint exists.
+- Track simple `cd` command sequences in interactive Vivari shells so `cd server && npm start` reports the server directory and the file actually named in the start script. Dynamic shell paths are explicitly marked unknown rather than guessed.
+- Keep diagnostic inspection observational and bounded to the configured workspace; missing manifests, unsupported command forms and inspection failures do not block process startup. Symlink paths are not followed.
+- Add a runtime regression that distinguishes `server/index.ts` from a stale `server/index.js`, including interactive-shell execution.
+- Add real Vivari/Chromium coverage with a build step and server step launched from different working directories. It verifies module-relative `dist`, `src` and `data` resolution, serves `/vendor/vue.js` with HTTP 200 and checks the exact `.ts` start entrypoint while a stale `.js` file exists.
+- Document the application-side fix: resolve assets and data relative to each ESM module using `import.meta.url`, not a process working directory that may differ between lifecycle steps.
+
 ## 0.6.1 — Diagnostics hardening and request streams (2027-01-02)
 
 - Redact common labelled credentials at diagnostic ingestion, including nested object fields, JSON-style password/token assignments, Basic/Bearer authorization values, error messages/stacks and Vivari callback details. Redaction remains best-effort; unlabelled tokens and arbitrary secret strings cannot be reliably identified.
