@@ -128,7 +128,7 @@ JS = r"""async () => {
   out.moduleRelativePaths = { buildCwd: '/app', startCwd: runtimeInfo.cwd, entrypoint: runtimeInfo.entrypoint, vueStatus: vue.status, data: data.body };
   appServer.kill();
   await appServer.wait();
-  console.log('Vivari module-relative dist/src/data paths, different build/start cwd, /vendor/vue.js and npm source-entrypoint verification PASS', flush=True);
+  console.log('Vivari module-relative dist/src/data paths, different build/start cwd, /vendor/vue.js and npm source-entrypoint verification PASS');
   return out;
 }"""
 with sync_playwright() as p:
