@@ -11,7 +11,7 @@ shutil.copy('dist/browser.js', '.vivari/browser.js')
 open('.vivari/a.html', 'w').write('''<!doctype html><iframe id="f"></iframe><script type="module">
 import { VivariRuntime } from './browser.js';
 import { Vivari } from './node_modules/@vivari/core/dist/index.js';
-window.rt = new VivariRuntime(await Vivari.boot(), '/app');
+window.diags = []; window.rt = new VivariRuntime(await Vivari.boot(), '/app', { onDiagnostic: event => window.diags.push(event) });
 rt.attachPreview(document.querySelector('#f'));
 </script>''')
 s = http.server.ThreadingHTTPServer(('127.0.0.1', 0), functools.partial(H, directory='.vivari'))
@@ -36,6 +36,99 @@ JS = r"""async () => {
   const x = await rt.request(3000, '/u/7'); out.express = [x.status, x.body]; sv.kill(); out.killed = (await sv.wait()).status;
   window.vite = rt.exec('npx', ['vite', '--port', '5173']); await rt.waitForPort(5173, 60000);
   document.querySelector('#f').src = rt.url(5173);
+  // Regression: build and start from different working directories while the
+  // app resolves dist/src/data relative to each ESM module, not process.cwd().
+  const packageJson = {
+    name: 'module-relative-preview-probe',
+    private: true,
+    type: 'module',
+    scripts: {
+      build: 'node --experimental-strip-types scripts/build.ts',
+      start: 'cd server && node --experimental-strip-types index.ts'
+    }
+  };
+  const relativeFiles = {
+    'package.json': JSON.stringify(packageJson),
+    'src/index.html': '<!doctype html><h1>module-relative-preview-ok</h1>',
+    'vendor/vue.js': "globalThis.__module_relative_vue_asset__ = 'loaded';",
+    'data/message.txt': 'module-relative-data-ok',
+    'scripts/build.ts': [
+      "import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';",
+      "import { dirname, resolve } from 'node:path';",
+      "import { fileURLToPath } from 'node:url';",
+      'const SCRIPT_DIR = dirname(fileURLToPath(import.meta.url));',
+      "const ROOT = resolve(SCRIPT_DIR, '..');",
+      "const SRCDIR = resolve(ROOT, 'src');",
+      "const DISTDIR = resolve(ROOT, 'dist');",
+      "mkdirSync(resolve(DISTDIR, 'vendor'), { recursive: true });",
+      "writeFileSync(resolve(DISTDIR, 'index.html'), readFileSync(resolve(SRCDIR, 'index.html')));",
+      "writeFileSync(resolve(DISTDIR, 'vendor/vue.js'), readFileSync(resolve(ROOT, 'vendor/vue.js')));"
+    ].join('\n'),
+    'server/index.ts': [
+      "import { createServer } from 'node:http';",
+      "import { existsSync, readFileSync } from 'node:fs';",
+      "import { dirname, extname, resolve } from 'node:path';",
+      "import { fileURLToPath } from 'node:url';",
+      'const SERVER_DIR = dirname(fileURLToPath(import.meta.url));',
+      "const ROOT = resolve(SERVER_DIR, '..');",
+      "const DISTDIR = resolve(ROOT, 'dist');",
+      "const SRCDIR = resolve(ROOT, 'src');",
+      "const DATA_DIR = resolve(ROOT, 'data');",
+      "const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.txt': 'text/plain; charset=utf-8' };",
+      "createServer((req, res) => {",
+      "  const pathname = new URL(req.url || '/', 'http://localhost').pathname;",
+      "  if (pathname === '/__runtime') {",
+      "    res.setHeader('content-type', 'application/json');",
+      "    return res.end(JSON.stringify({ cwd: process.cwd(), entrypoint: fileURLToPath(import.meta.url), dist: DISTDIR, src: SRCDIR, data: DATA_DIR }));",
+      "  }",
+      "  if (pathname === '/__data') {",
+      "    res.setHeader('content-type', 'text/plain; charset=utf-8');",
+      "    return res.end(readFileSync(resolve(DATA_DIR, 'message.txt')));",
+      "  }",
+      "  const relative = pathname === '/' ? 'index.html' : decodeURIComponent(pathname.slice(1));",
+      "  const target = resolve(DISTDIR, relative);",
+      "  if (!target.startsWith(DISTDIR + '/')) { res.statusCode = 403; return res.end('forbidden'); }",
+      "  if (existsSync(target)) {",
+      "    res.setHeader('content-type', types[extname(target)] || 'application/octet-stream');",
+      "    return res.end(readFileSync(target));",
+      "  }",
+      "  if (!relative.startsWith('vendor/')) {",
+      "    res.setHeader('content-type', 'text/html; charset=utf-8');",
+      "    return res.end(readFileSync(resolve(DISTDIR, 'index.html')));",
+      "  }",
+      "  res.statusCode = 404; return res.end('asset not found');",
+      "}).listen(3472);"
+    ].join('\n'),
+    'server/index.js': "throw new Error('STALE_COMPILED_ENTRYPOINT_WAS_EXECUTED');"
+  };
+  for (const [name, contents] of Object.entries(relativeFiles)) await rt.writeFile(name, contents);
+  const buildResult = await run('npm', ['run', 'build'], { timeoutMs: 60000 });
+  if (buildResult.status !== 'completed' || buildResult.exitCode !== 0) {
+    throw new Error('module-relative fixture build failed: ' + buildResult.stdout.slice(-500) + buildResult.stderr.slice(-500));
+  }
+  const appServer = rt.exec('npm', ['start'], { timeoutMs: 120000 });
+  await rt.waitForPort(3472, 60000);
+  const home = await rt.request(3472, '/');
+  const vue = await rt.request(3472, '/vendor/vue.js');
+  const data = await rt.request(3472, '/__data');
+  const runtimeInfo = JSON.parse((await rt.request(3472, '/__runtime')).body);
+  const startupDiagnostic = window.diags.filter(event =>
+    event.message === 'Vivari npm lifecycle script resolved from package.json' &&
+    event.details.scriptName === 'start' &&
+    event.details.execution === 'process').at(-1);
+  if (home.status !== 200 || !home.body.includes('module-relative-preview-ok')) throw new Error('module-relative SPA index failed: ' + JSON.stringify(home));
+  if (vue.status !== 200 || !vue.body.includes('__module_relative_vue_asset__')) throw new Error('/vendor/vue.js was not served from the module-relative dist directory: ' + JSON.stringify(vue));
+  if (data.status !== 200 || data.body !== 'module-relative-data-ok') throw new Error('module-relative DATA_DIR lookup failed: ' + JSON.stringify(data));
+  if (!runtimeInfo.cwd.endsWith('/server') || !runtimeInfo.entrypoint.endsWith('/server/index.ts') || !runtimeInfo.dist.endsWith('/dist') || !runtimeInfo.src.endsWith('/src') || !runtimeInfo.data.endsWith('/data')) {
+    throw new Error('runtime module locations were not resolved independently of process.cwd(): ' + JSON.stringify(runtimeInfo));
+  }
+  if (!startupDiagnostic || startupDiagnostic.details.scriptEntrypointPath !== '/app/server/index.ts' || startupDiagnostic.details.scriptEntrypointExists !== true) {
+    throw new Error('Vivari did not report the exact npm start entrypoint: ' + JSON.stringify(startupDiagnostic));
+  }
+  out.moduleRelativePaths = { buildCwd: '/app', startCwd: runtimeInfo.cwd, entrypoint: runtimeInfo.entrypoint, vueStatus: vue.status, data: data.body };
+  appServer.kill();
+  await appServer.wait();
+  console.log('Vivari module-relative dist/src/data paths, different build/start cwd, /vendor/vue.js and npm source-entrypoint verification PASS', flush=True);
   return out;
 }"""
 with sync_playwright() as p:
